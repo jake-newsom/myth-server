@@ -248,6 +248,15 @@ const PATCHES: AssetPatch[] = [
       "sha256:4803f8a706be82aa91cff127001bca9156fbfe0d6ce90e5e56712658fbf90b62",
     size: 11543399,
     description: "september 2026 patch",
+  },
+  {
+    "id": "season3-711ab82ac871",
+    "version": 1,
+    "type": "graphics",
+    "r2Key": "patches/season3-711ab82ac871.zip",
+    "checksum": "sha256:711ab82ac87175e0ec33fdf95ac1cfd4202f660bddade8213e02df214b010f6c",
+    "size": 1169689,
+    "description": "season3"
   }
 ];
 
