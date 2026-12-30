@@ -1,3 +1,5 @@
+import { sagaAccess } from "../middlewares/sagaAccess";
+import { sagaPreview } from "../controllers/sagaPreview";
 /**
  * Sagas roguelike mode API — Phase 1 data model & CRUD
  */
@@ -10,11 +12,14 @@ import { blockDuringMaintenance } from "../middlewares/maintenance.middleware";
 import { SagaController } from "../controllers/saga.controller";
 
 const router = Router();
+router.get("/preview", authMiddleware.protect, moderateRateLimit, sagaPreview);
+router.post("/preview", authMiddleware.protect, moderateRateLimit, blockDuringMaintenance, sagaPreview);
 
 // --- Seasons (read: authenticated; write: admin) ---
 router.get(
   "/overview",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.getSeasonOverview
 );
@@ -22,6 +27,7 @@ router.get(
 router.get(
   "/seasons/active",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.getActiveSeason
 );
@@ -29,6 +35,7 @@ router.get(
 router.get(
   "/seasons",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.listSeasons
 );
@@ -36,6 +43,7 @@ router.get(
 router.get(
   "/seasons/:seasonId",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.getSeason
 );
@@ -43,6 +51,7 @@ router.get(
 router.post(
   "/seasons",
   authMiddleware.protect,
+  sagaAccess,
   requireAdmin,
   moderateRateLimit,
   SagaController.createSeason
@@ -51,6 +60,7 @@ router.post(
 router.put(
   "/seasons/:seasonId",
   authMiddleware.protect,
+  sagaAccess,
   requireAdmin,
   moderateRateLimit,
   SagaController.updateSeason
@@ -59,6 +69,7 @@ router.put(
 router.delete(
   "/seasons/:seasonId",
   authMiddleware.protect,
+  sagaAccess,
   requireAdmin,
   moderateRateLimit,
   SagaController.deleteSeason
@@ -68,6 +79,7 @@ router.delete(
 router.get(
   "/runs/current",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.getCurrentRun
 );
@@ -75,6 +87,7 @@ router.get(
 router.get(
   "/runs",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.listRuns
 );
@@ -82,6 +95,7 @@ router.get(
 router.get(
   "/runs/:runId/map",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.getMap
 );
@@ -89,6 +103,7 @@ router.get(
 router.post(
   "/runs/:runId/map/select",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.selectMapNode
 );
@@ -96,6 +111,7 @@ router.post(
 router.post(
   "/runs/:runId/map/complete",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.completeMapNode
 );
@@ -103,6 +119,7 @@ router.post(
 router.post(
   "/runs/:runId/battle/start",
   authMiddleware.protect,
+  sagaAccess,
   blockDuringMaintenance,
   moderateRateLimit,
   SagaController.startBattle
@@ -111,6 +128,7 @@ router.post(
 router.get(
   "/shop",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.getShop
 );
@@ -118,6 +136,7 @@ router.get(
 router.post(
   "/shop/purchase",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.purchaseShopItem
 );
@@ -125,6 +144,7 @@ router.post(
 router.get(
   "/currency",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.getSeasonCurrency
 );
@@ -132,6 +152,7 @@ router.get(
 router.get(
   "/runs/:runId/rewards",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.getRewardStatus
 );
@@ -139,6 +160,7 @@ router.get(
 router.post(
   "/runs/:runId/rewards/card",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.claimCardReward
 );
@@ -146,6 +168,7 @@ router.post(
 router.post(
   "/runs/:runId/rewards/battle",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.claimBattleReward
 );
@@ -153,6 +176,7 @@ router.post(
 router.post(
   "/runs/:runId/restart",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.restartRun
 );
@@ -160,6 +184,7 @@ router.post(
 router.get(
   "/runs/:runId/roster",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.getRoster
 );
@@ -167,6 +192,7 @@ router.get(
 router.post(
   "/runs/:runId/deck/swap",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.swapDeckCards
 );
@@ -174,6 +200,7 @@ router.post(
 router.post(
   "/random-battle/start",
   authMiddleware.protect,
+  sagaAccess,
   blockDuringMaintenance,
   moderateRateLimit,
   SagaController.startRandomBattle
@@ -182,6 +209,7 @@ router.post(
 router.get(
   "/runs/:runId",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.getRun
 );
@@ -189,6 +217,7 @@ router.get(
 router.post(
   "/runs",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.createRun
 );
@@ -196,6 +225,7 @@ router.post(
 router.put(
   "/runs/:runId",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.updateRun
 );
@@ -203,6 +233,7 @@ router.put(
 router.post(
   "/runs/:runId/abandon",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.abandonRun
 );
@@ -210,6 +241,7 @@ router.post(
 router.delete(
   "/runs/:runId",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.deleteRun
 );
@@ -218,6 +250,7 @@ router.delete(
 router.get(
   "/runs/:runId/deck",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.getDeck
 );
@@ -225,6 +258,7 @@ router.get(
 router.get(
   "/runs/:runId/collection",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.getCollection
 );
@@ -233,6 +267,7 @@ router.get(
 router.get(
   "/runs/:runId/cards",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.listCards
 );
@@ -240,6 +275,7 @@ router.get(
 router.post(
   "/runs/:runId/cards",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.createCard
 );
@@ -247,6 +283,7 @@ router.post(
 router.put(
   "/cards/:sagaCardId",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.updateCard
 );
@@ -254,6 +291,7 @@ router.put(
 router.delete(
   "/cards/:sagaCardId",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.deleteCard
 );
@@ -262,6 +300,7 @@ router.delete(
 router.post(
   "/draft/start",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.startDraft
 );
@@ -269,6 +308,7 @@ router.post(
 router.get(
   "/draft/:runId/status",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.getDraftStatus
 );
@@ -276,6 +316,7 @@ router.get(
 router.post(
   "/draft/:runId/legendary",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.selectLegendary
 );
@@ -283,6 +324,7 @@ router.post(
 router.get(
   "/draft/:runId/pick-options",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.getPickOptions
 );
@@ -290,6 +332,7 @@ router.get(
 router.post(
   "/draft/:runId/pick",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.selectPick
 );
@@ -297,6 +340,7 @@ router.post(
 router.post(
   "/draft/:runId/finalize",
   authMiddleware.protect,
+  sagaAccess,
   moderateRateLimit,
   SagaController.finalizeDraft
 );

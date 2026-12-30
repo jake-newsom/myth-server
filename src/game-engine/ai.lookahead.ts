@@ -1,4 +1,5 @@
 import { GameState, BoardPosition } from "../types/game.types";
+import { isOffsetFaulted } from "./battleMechanic.faults";
 import { InGameCard } from "../types/card.types";
 import { AI_CONFIG, GAME_CONFIG } from "../config/constants";
 import * as _ from "lodash";
@@ -217,7 +218,11 @@ export class LookaheadEngine {
         ny < GAME_CONFIG.BOARD_SIZE
       ) {
         const cell = gameState.board[ny][nx];
-        if (cell?.card && cell.card.owner !== playerId) {
+        if (
+          cell?.card &&
+          cell.card.owner !== playerId &&
+          !isOffsetFaulted(gameState, position, dir.dx, dir.dy)
+        ) {
           const placedPower = (card.current_power as any)[dir.from];
           const adjacentPower = (cell.card.current_power as any)[dir.to];
           if (placedPower > adjacentPower) {

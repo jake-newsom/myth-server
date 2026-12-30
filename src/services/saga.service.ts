@@ -45,13 +45,14 @@ const SagaService = {
 
     // expireStaleInstanceRun returns the still-active run (or null if it just
     // expired one), so we reuse it instead of re-querying for the active run.
-    const [balance, active, completed] = await Promise.all([
+    const [balance, active, completed, nextSeason] = await Promise.all([
       SagaCurrencyService.getBalance(playerId, season.season_id),
       this.expireStaleInstanceRun(playerId, season.season_id, season),
       SagaRunModel.findLatestCompletedByPlayerAndSeason(
         playerId,
         season.season_id
       ),
+      SagaSeasonModel.findNextActive(),
     ]);
 
     const draftComplete = (run: SagaRun) => {
@@ -78,6 +79,10 @@ const SagaService = {
       season_name: season.season_name,
       currency_balance: balance,
       instance_period_ends_at: getCurrentInstancePeriodEnd().toISOString(),
+      theme: season.theme ?? {},
+      next_season: nextSeason
+        ? { season_id: nextSeason.season_id, season_name: nextSeason.season_name }
+        : null,
       active_run: active
         ? {
             run_id: active.run_id,
@@ -95,6 +100,17 @@ const SagaService = {
           }
         : null,
     };
+  },
+
+  /**
+   * When the weekly rotation is in use, only the current week's saga may start
+   * new runs. Explicit IDs cannot bypass the active season.
+   */
+  async assertSeasonInRotation(season: SagaSeason): Promise<void> {
+    const active = await SagaSeasonModel.findActive();
+    if (!active || active.season_id !== season.season_id) {
+      throw httpError(409, "This saga is not active this week");
+    }
   },
 
   async getActiveSeason(): Promise<SagaSeason | null> {
@@ -223,6 +239,7 @@ const SagaService = {
   ): Promise<SagaRunDetail> {
     const season = await SagaSeasonModel.findById(input.season_id);
     if (!season) throw httpError(404, "Saga season not found");
+    await this.assertSeasonInRotation(season);
 
     const existing = await SagaRunModel.findActiveByPlayerAndSeason(
       playerId,
@@ -283,7 +300,7 @@ const SagaService = {
   ): Promise<SagaRunDetail> {
     throw httpError(
       403,
-      "Manual instance reset is disabled. Your saga run resets automatically every 2 weeks."
+      "Manual instance reset is disabled. Your saga run resets automatically every week."
     );
   },
 

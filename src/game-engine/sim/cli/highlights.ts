@@ -93,12 +93,24 @@ function cardView(card: any) {
   };
 }
 
+// Mirrors the game client: tile visuals key off animation_label (water/lava/
+// cursed/...). `status` stays "normal" for terrain like WATER, so it's only a
+// fallback for non-terrain statuses (blocked/cursed/boosted).
+function tileEffectKind(te: any): string | null {
+  if (!te) return null;
+  const label = te.animation_label ? String(te.animation_label).toLowerCase() : "";
+  if (label) return label;
+  if (te.terrain === "ocean") return "water";
+  if (te.terrain === "lava") return "lava";
+  return te.status && te.status !== "normal" ? te.status : null;
+}
+
 function boardView(state: any) {
   return state.board.map((row: any[]) =>
     row.map((cell: any) => ({
       card: cell.card ? cardView(cell.card) : null,
       enabled: cell.tile_enabled !== false,
-      effect: cell.tile_effect?.status ?? null,
+      effect: tileEffectKind(cell.tile_effect),
     }))
   );
 }

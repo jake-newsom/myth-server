@@ -1,5 +1,8 @@
+import type { AbilityTarget } from "../types/game.types";
+import { cloneSimulationState } from "./sim/sim.clone";
 import { isFirstEdition } from "../utils/printNumber";
-import { applyBattleMechanicsAfterDefeats } from "./battleMechanics";
+import { applyBattleMechanicsAfterDefeats, applyBattleMechanicsRoundEnd } from "./battleMechanics";
+import { closeExpiredFaults } from "./battleMechanic.faults";
 import { claimMechanicTileEffect } from "./battleMechanic.power";
 import {
   GameState,
@@ -372,12 +375,14 @@ export class GameLogic {
     position: BoardPosition,
     // Player-chosen target for targeted OnPlace abilities. Undefined for
     // AI/timeout plays — those abilities self-select a target.
-    targetPosition?: BoardPosition
+    targetPosition?: AbilityTarget
   ): Promise<{ state: GameState; events: BaseGameEvent[] }> {
     const events: BaseGameEvent[] = [];
 
     try {
-      let newState = _.cloneDeep(currentGameState);
+      let newState = simulationContext.isInSimulation()
+        ? cloneSimulationState(currentGameState)
+        : _.cloneDeep(currentGameState);
       const player = validators.getPlayer(newState, playerId);
 
       if (!validators.isPlayerTurn(newState, playerId))
@@ -411,7 +416,8 @@ export class GameLogic {
             x: position.x,
             y: position.y,
             ...(targetPosition
-              ? { tx: targetPosition.x, ty: targetPosition.y }
+              ? { tx: targetPosition.x, ty: targetPosition.y,
+                  ...(targetPosition.swapWith ? { sx: targetPosition.swapWith.x, sy: targetPosition.swapWith.y } : {}) }
               : {}),
           },
         ];
@@ -435,6 +441,9 @@ export class GameLogic {
         ? newBoardCell.card?.temporary_effects.at(-1)
         : undefined;
       player.hand.splice(cardIndexInHand, 1);
+      if (player.revealed_hand_ids) {
+        player.revealed_hand_ids = player.revealed_hand_ids.filter(id => player.hand.includes(id));
+      }
 
       // A card was successfully played — reset the consecutive-pass counter
       newState.consecutive_passes = 0;
@@ -711,7 +720,8 @@ export class GameLogic {
       const combatResult = gameUtils.resolveCombat(
         newState,
         position,
-        playerId
+        playerId,
+        targetPosition
       );
       newState = combatResult.state;
       events.push(...combatResult.events);
@@ -822,6 +832,7 @@ export class GameLogic {
         // Only pause if there is actually a hand to choose from and the source
         // card survived its own placement combat (a removed card can't anchor VFX).
         if (opponent.hand.length > 0 && sourceStillOnBoard) {
+          opponent.revealed_hand_ids = [...opponent.hand];
           newState.pending_choice = {
             type: "reveal_hand_select",
             chooser_id: playerId,
@@ -1050,7 +1061,8 @@ export class GameLogic {
 
     // Hydrate the drawn card if it isn't already in the cache. This is
     // best-effort: a hydration failure shouldn't prevent the draw event.
-    if (!newState.hydrated_card_data_cache?.[drawnInstanceId]) {
+    // Hypothetical draws must never issue a database query per search node.
+    if (!simulationContext.isInSimulation() && !newState.hydrated_card_data_cache?.[drawnInstanceId]) {
       try {
         const cardData = (
           await this.hydrateCardInstances(
@@ -1100,6 +1112,9 @@ export class GameLogic {
 
     player.discard_pile.push(player.hand[cardIndex]);
     player.hand.splice(cardIndex, 1);
+    if (player.revealed_hand_ids) {
+      player.revealed_hand_ids = player.revealed_hand_ids.filter(id => player.hand.includes(id));
+    }
 
     return { state: newState, events: batchEvents(events, 50) };
   }
@@ -1215,6 +1230,9 @@ export class GameLogic {
           position: { x: 0, y: 0 },
         })
       );
+      // Board mechanics (maelstrom rotation). Inside turnEndEvents, so the
+      // OnMove scan below picks up rotated cards.
+      events.push(...applyBattleMechanicsRoundEnd(newState));
       events.push(
         ...gameUtils.triggerAbilities(TriggerMoment.OnRoundStart, {
           state: newState,
@@ -1243,6 +1261,11 @@ export class GameLogic {
     events.push(...gameUtils.triggerMoveAbilities(newState, turnEndEvents));
 
     newState.turn_number++;
+
+    // Faults close once their timer runs out (expires_turn is compared against
+    // the incoming turn). Mechanic ruptures above land first, so old cracks
+    // close in the same batch as new ones open.
+    events.push(...closeExpiredFaults(newState));
 
     // Japanese deck effect: turn-boundary debuffs (tower Poison, OnTurnStart /
     // OnTurnEnd / OnRound* abilities like Moon's Balance) also count as "a card

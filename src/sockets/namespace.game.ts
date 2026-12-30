@@ -1,3 +1,5 @@
+import { battlePayload } from "./battle-payload";
+import { prepareBattleResponse } from "../game-engine/battle-vfx";
 import PlayerCosmeticsService from "../services/playerCosmetics.service";
 import { Namespace, Server, Socket } from "socket.io";
 import { socketAuthMiddleware } from "./socket.auth.middleware";
@@ -34,7 +36,6 @@ import {
 } from "../api/controllers/matchmaking.controller";
 import { sanitizeGameStateForPlayer } from "../utils/sanitize";
 import {
-  pacePowerEvents,
   sumAnimationDelay,
 } from "../game-engine/game-events";
 import logger from "../utils/logger";
@@ -123,11 +124,8 @@ export function setupGameNamespace(io: Server): void {
   ) {
     const sockets = await gameNs.in(room).fetchSockets();
     for (const s of sockets as any) {
-      const viewerId: string = s.data?.user_id ?? "";
-      s.emit(GameNamespaceEvent.SERVER_EVENTS, {
-        gameState: sanitizeGameStateForPlayer(rawState, viewerId),
-        ...payload,
-      });
+      const packet = battlePayload(rawState, payload, s.data);
+      if (packet) s.emit(GameNamespaceEvent.SERVER_EVENTS, packet);
     }
   }
 
@@ -144,14 +142,11 @@ export function setupGameNamespace(io: Server): void {
     targetPlayerId: string,
     payload: Record<string, any> = {}
   ) {
+    if (!targetPlayerId) return;
     const sockets = await gameNs.in(room).fetchSockets();
     for (const s of sockets as any) {
-      const viewerId: string = s.data?.user_id ?? "";
-      if (viewerId !== targetPlayerId) continue;
-      s.emit(GameNamespaceEvent.SERVER_EVENTS, {
-        gameState: sanitizeGameStateForPlayer(rawState, viewerId),
-        ...payload,
-      });
+      const packet = battlePayload(rawState, payload, s.data, targetPlayerId);
+      if (packet) s.emit(GameNamespaceEvent.SERVER_EVENTS, packet);
     }
   }
 
@@ -277,7 +272,7 @@ export function setupGameNamespace(io: Server): void {
             currentState.status,
             currentState.winner ?? null
           );
-          events = pacePowerEvents(events);
+          events = prepareBattleResponse(events);
           await emitGameStateSanitized(gameNs, roomName, currentState, {
             events,
           });
@@ -319,7 +314,8 @@ export function setupGameNamespace(io: Server): void {
             currentState,
             timedOutPlayerId,
             aiMove.user_card_instance_id,
-            aiMove.position
+            aiMove.position,
+            aiMove.targetPosition
           );
           currentState = result.state;
           events = result.events;
@@ -356,7 +352,7 @@ export function setupGameNamespace(io: Server): void {
 
         // Merge/space consecutive power-change floaters before broadcasting, and
         // derive the turn timer's animation delay from the (now paced) events.
-        events = pacePowerEvents(events);
+        events = prepareBattleResponse(events);
 
         await emitGameStateSanitized(gameNs, roomName, currentState, {
           events,
@@ -634,6 +630,7 @@ export function setupGameNamespace(io: Server): void {
 
   // Handle new socket connections after successful auth.
   gameNs.on("connection", (socket: Socket) => {
+    socket.data.vfxV1 = socket.handshake.auth?.vfxV1 === true;
     const authedSocket = socket as AuthenticatedSocket;
     const userId = authedSocket.user.user_id;
 
@@ -1233,7 +1230,7 @@ export function setupGameNamespace(io: Server): void {
 
           // Merge/space consecutive power-change floaters before broadcasting so
           // the turn timer (below) can derive its delay from the paced events.
-          events = pacePowerEvents(events);
+          events = prepareBattleResponse(events);
 
           // Interactive pause (Frigg): the move stopped after combat awaiting the
           // chooser's selection. Reveal the opponent's hand to the CHOOSER ONLY

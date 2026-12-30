@@ -7,6 +7,7 @@ import {
   AbilityMap,
   COMBAT_TYPES,
   CombatResolverMap,
+  GambitRolledEvent,
 } from "../../types/game-engine.types";
 import { InGameCard } from "../../types/card.types";
 import { simulationContext } from "../simulation.context";
@@ -848,6 +849,25 @@ export const norseAbilities: AbilityMap = {
           (t) => String(t).toLowerCase() === "trickster",
         ),
     ).length;
+
+    const lokiPosition = getPositionOfCardById(
+      triggerCard.user_card_instance_id,
+      state.board,
+    );
+    const hasEnemy = getCardsByCondition(
+      state.board,
+      (card) => card.owner !== triggerCard.owner,
+    ).length > 0;
+    if (lokiPosition && hasEnemy && tricksterCount > 0) {
+      gameEvents.push({
+        type: EVENT_TYPES.GAMBIT_ROLLED,
+        eventId: uuidv4(),
+        timestamp: Date.now(),
+        cardId: triggerCard.user_card_instance_id,
+        position: lokiPosition,
+        rolls: tricksterCount,
+      } as GambitRolledEvent);
+    }
 
     // Re-read the enemy list each iteration: a card defeated by an earlier roll
     // has flipped to Loki's side and must not be targeted twice.

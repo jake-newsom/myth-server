@@ -1,13 +1,16 @@
 import { BattleMechanicConfig, BattleMechanicState } from "../types/battleMechanic.types";
 import { GameState } from "../types/game.types";
 import { BaseGameEvent } from "../types/game-engine.types";
-import { applyPreDestroyedTiles, destroyRandomEmptyTile } from "./battleMechanic.tiles";
+import { applyPreDestroyedTiles, destroyRandomEmptyTile, rotateQuadrants } from "./battleMechanic.tiles";
 import { randomInt } from "./simulation.rng";
+import { faultsChangedEvent, openFaults, pickTelegraphEdges } from "./battleMechanic.faults";
 
 type Definition = {
   validate(config: Record<string, unknown>): void;
   onStart?(state: GameState, mechanic: BattleMechanicState): BaseGameEvent[];
   afterDefeats?(state: GameState, mechanic: BattleMechanicState, count: number): BaseGameEvent[];
+  /** Runs once per round, after OnRoundEnd abilities and before OnRoundStart. */
+  onRoundEnd?(state: GameState, mechanic: BattleMechanicState): BaseGameEvent[];
 };
 
 function integer(value: unknown, name: string, min: number): void {
@@ -43,6 +46,58 @@ export const battleMechanicRegistry: Readonly<Record<BattleMechanicConfig["id"],
       return events;
     },
   },
+  maelstrom: {
+    validate(config) {
+      if (config.quadrants !== undefined) {
+        if (!Array.isArray(config.quadrants) || config.quadrants.length === 0) {
+          throw new Error("quadrants must be a non-empty array");
+        }
+        for (const q of config.quadrants) integer(q, "quadrant", 0);
+        if ((config.quadrants as number[]).some(q => q > 3)) throw new Error("quadrant must be 0-3");
+      } else {
+        integer(config.quadrant_count, "quadrant_count", 1);
+        if ((config.quadrant_count as number) > 4) throw new Error("quadrant_count must be <= 4");
+      }
+    },
+    // `mechanic.quadrants` always holds the NEXT round's quadrants, so the
+    // client can telegraph them. Explicit `quadrants` stay fixed; with
+    // `quadrant_count`, a fresh random set is drawn after every rotation.
+    onStart(state, mechanic) {
+      if (mechanic.config.id !== "maelstrom") return [];
+      mechanic.quadrants = pickMaelstromQuadrants(mechanic.config);
+      return [];
+    },
+    onRoundEnd(state, mechanic) {
+      if (mechanic.config.id !== "maelstrom") return [];
+      const events = rotateQuadrants(
+        state,
+        mechanic.quadrants ?? mechanic.config.quadrants ?? [0, 1, 2, 3]
+      ).events;
+      mechanic.quadrants = pickMaelstromQuadrants(mechanic.config);
+      return events;
+    },
+  },
+  fault_lines: {
+    validate(config) {
+      integer(config.faults_per_round, "faults_per_round", 1);
+      // `persist` is obsolete (mechanic faults are now permanent); still
+      // validated so existing saga configs that set it keep loading.
+      integer(config.persist ?? 0, "persist", 0);
+    },
+    // `mechanic.telegraphed` always holds the edges that rupture at the NEXT
+    // round end, so the client can glow them a full round ahead.
+    onStart(state, mechanic) {
+      if (mechanic.config.id !== "fault_lines") return [];
+      mechanic.telegraphed = pickTelegraphEdges(state, mechanic.config.faults_per_round);
+      return [faultsChangedEvent(state, {})];
+    },
+    onRoundEnd(state, mechanic) {
+      if (mechanic.config.id !== "fault_lines") return [];
+      const opened = openFaults(state, mechanic.telegraphed ?? [], "mechanic");
+      mechanic.telegraphed = pickTelegraphEdges(state, mechanic.config.faults_per_round);
+      return [faultsChangedEvent(state, { opened })];
+    },
+  },
   haunted: {
     validate(config) { integer(config.tile_count, "tile_count", 0); },
     onStart(state, mechanic) {
@@ -57,6 +112,16 @@ export const battleMechanicRegistry: Readonly<Record<BattleMechanicConfig["id"],
     },
   },
 };
+
+function pickMaelstromQuadrants(config: { quadrants?: number[]; quadrant_count?: number }): number[] {
+  if (config.quadrants) return [...new Set(config.quadrants)].sort();
+  const pool = [0, 1, 2, 3];
+  const picked: number[] = [];
+  for (let i = 0; i < (config.quadrant_count ?? 4); i++) {
+    picked.push(pool.splice(randomInt(pool.length), 1)[0]);
+  }
+  return picked.sort();
+}
 
 export function validateBattleMechanics(configs: BattleMechanicConfig[]): void {
   const seen = new Set<string>();
@@ -94,4 +159,10 @@ export function applyBattleMechanicsAfterDefeats(state: GameState, count: number
     state.saga_context.worlds_end.defeats_since_destroy = worldsEnd.defeats_since_destroy ?? 0;
   }
   return { state, events };
+}
+
+/** Round-end mechanics (e.g. maelstrom). */
+export function applyBattleMechanicsRoundEnd(state: GameState): BaseGameEvent[] {
+  return (state.mechanics ?? []).flatMap(mechanic =>
+    battleMechanicRegistry[mechanic.config.id]?.onRoundEnd?.(state, mechanic) ?? []);
 }

@@ -1,5 +1,11 @@
 import { v4 as uuidv4 } from "uuid";
-import { BaseGameEvent, EVENT_TYPES, TileEvent } from "../types/game-engine.types";
+import {
+  BaseGameEvent,
+  BoardQuadrantRotatedEvent,
+  CardMovedEvent,
+  EVENT_TYPES,
+  TileEvent,
+} from "../types/game-engine.types";
 import { GameState, TileStatus } from "../types/game.types";
 import { randomInt } from "./simulation.rng";
 
@@ -66,3 +72,81 @@ export function applyPreDestroyedTiles(
   return { state: current, events };
 }
 
+
+/** Quadrant index (0=TL 1=TR 2=BL 3=BR) -> top-left cell of that 2x2 block. */
+export function quadrantOrigin(quadrant: number): { x: number; y: number } {
+  return { x: (quadrant % 2) * 2, y: Math.floor(quadrant / 2) * 2 };
+}
+
+/** The 2x2 quadrant (4x4 board) containing a position. */
+export function quadrantOf(pos: { x: number; y: number }): number {
+  return (pos.y >= 2 ? 2 : 0) + (pos.x >= 2 ? 1 : 0);
+}
+
+/**
+ * Rotate 2x2 quadrants of a 4x4 board one step counter-clockwise, carrying
+ * the whole BoardCell (card, tile_effect, mechanic_effect, tile_enabled), so a
+ * card keeps the tile it stands on. No combat and no tile-effect re-application.
+ *
+ *   [A][B]      [B][D]
+ *   [C][D]  ->  [A][C]
+ *
+ * Returns one BOARD_QUADRANT_ROTATED event (none if the board isn't 4x4).
+ * No per-card CARD_MOVED is emitted: clients apply those one at a time, which
+ * would clobber cards in a 4-cycle. triggerMoveAbilities expands the rotation
+ * event via movesFromRotation so OnMove abilities still fire.
+ */
+export function rotateQuadrants(
+  state: GameState,
+  quadrants: number[]
+): { events: BaseGameEvent[] } {
+  const board = state.board;
+  const unique = [...new Set(quadrants)].filter((q) => q >= 0 && q <= 3).sort();
+  if (board.length !== 4 || board.some((row) => row.length !== 4) || unique.length === 0) {
+    return { events: [] };
+  }
+
+  const cells: BoardQuadrantRotatedEvent["cells"] = [];
+  for (const q of unique) {
+    const o = quadrantOrigin(q);
+    // CCW cycle: TL -> BL -> BR -> TR -> TL
+    const ring = [
+      { x: o.x, y: o.y },
+      { x: o.x, y: o.y + 1 },
+      { x: o.x + 1, y: o.y + 1 },
+      { x: o.x + 1, y: o.y },
+    ];
+    const before = ring.map((p) => board[p.y][p.x]);
+    ring.forEach((from, i) => {
+      const to = ring[(i + 1) % ring.length];
+      const cell = before[i];
+      board[to.y][to.x] = cell;
+      const cardId = cell.card?.user_card_instance_id ?? null;
+      cells.push({ fromPosition: from, toPosition: to, cardId });
+    });
+  }
+
+  const event: BoardQuadrantRotatedEvent = {
+    type: EVENT_TYPES.BOARD_QUADRANT_ROTATED,
+    eventId: uuidv4(),
+    timestamp: Date.now(),
+    quadrants: unique,
+    cells,
+  };
+  return { events: [event] };
+}
+
+/** CARD_MOVED-shaped records for the cards a rotation carried (server-only). */
+export function movesFromRotation(event: BoardQuadrantRotatedEvent): CardMovedEvent[] {
+  return event.cells
+    .filter((cell) => cell.cardId)
+    .map((cell) => ({
+      type: EVENT_TYPES.CARD_MOVED,
+      eventId: `${event.eventId}:${cell.cardId}`,
+      timestamp: event.timestamp,
+      cardId: cell.cardId!,
+      fromPosition: cell.fromPosition,
+      toPosition: cell.toPosition,
+      animation: "maelstrom",
+    }) as CardMovedEvent);
+}

@@ -1,0 +1,574 @@
+{
+  "SEASON_ID": "te_parata_s1",
+  "SEASON_NAME": "Te Parata",
+  "SET_NAME": "polynesian",
+  "CARD_BACK": {
+    "code_key": "te_parata_s1_card_back",
+    "name": "Te Parata",
+    "image_url": "cards/backs/te-parata.webp"
+  },
+  "CARD_BORDER": {
+    "name": "Te Parata",
+    "description": "Te Parata saga exclusive border",
+    "image_url": "borders/te-parata.webp",
+    "animation_key": null
+  },
+  "BOSS_CARD": {
+    "character_name": "Te Parata",
+    "type": "boss",
+    "base_power": {
+      "top": 9,
+      "right": 9,
+      "bottom": 9,
+      "left": 9
+    },
+    "tags": [
+      "event"
+    ],
+    "rarity": "legendary++",
+    "image_url": "te-parata/te-parata.webp",
+    "attack_animation": "water",
+    "description": "Te Parata is the great throat of the ocean, a whirlpool so vast that voyaging canoes caught in its pull were dragged down into the deep. Navigators told of it as a living thing: the breathing of the sea itself, drawing the tides in and letting them out again. To sail near Te Parata was to feel the whole ocean turn beneath you."
+  },
+  "BOSS_ABILITY": {
+    "id": "te_parata_undertow",
+    "name": "Undertow",
+    "description": "On placement: Choose any enemy and swap it with another card adjacent to Te Parata. The chosen enemy loses 2 power on every side before combat.",
+    "triggers": [
+      "OnPlace"
+    ]
+  },
+  "SAGA_VARIANTS": [
+    {
+      "character_name": "Māui",
+      "rarity": "legendary+",
+      "image_url": "te-parata/maui-2.webp"
+    },
+    {
+      "character_name": "Pele",
+      "rarity": "legendary+",
+      "image_url": "te-parata/pele.webp"
+    },
+    {
+      "character_name": "Kū",
+      "rarity": "legendary+",
+      "image_url": "te-parata/ku.webp"
+    },
+    {
+      "character_name": "Ukupanipo",
+      "rarity": "epic+",
+      "image_url": "te-parata/ukupanipo.webp"
+    },
+    {
+      "character_name": "Moʻoinanea",
+      "rarity": "epic+",
+      "image_url": "te-parata/mooinanea.webp"
+    },
+    {
+      "character_name": "Hiʻiaka",
+      "rarity": "epic+",
+      "image_url": "te-parata/hiiaka.webp"
+    },
+    {
+      "character_name": "Hauwahine",
+      "rarity": "rare+",
+      "image_url": "te-parata/hauwahine.webp"
+    },
+    {
+      "character_name": "Koa Warrior",
+      "rarity": "common+",
+      "image_url": "te-parata/koa-warrior.webp"
+    },
+    {
+      "character_name": "Temple Drummer",
+      "rarity": "common+",
+      "image_url": "te-parata/temple-drummer.webp"
+    },
+    {
+      "character_name": "Canoe Builder",
+      "rarity": "common+",
+      "image_url": "te-parata/canoe-builder.webp"
+    }
+  ],
+  "LEGENDARY_ANCHORS": [
+    "Kanaloa",
+    "Māui",
+    "Pele"
+  ],
+  "FIRST_ATTEMPT_TITLE": {
+    "code_key": "maelstroms_equal",
+    "name": "The Maelstrom's Equal",
+    "description": "Defeated Te Parata on the first attempt.",
+    "accent": "blue"
+  },
+  "CLEAR_TITLE": {
+    "code_key": "survivor_of_the_maw",
+    "name": "Survivor of the Maw",
+    "description": "Cleared the Te Parata saga.",
+    "accent": "blue"
+  },
+  "FLAWLESS_FRAME": null,
+  "THEME": {
+    "map_bg": "/assets/sagas/teparata-map-bg.webp",
+    "table_bg": "tables/te-parata-table.webp",
+    "set_id": "polynesian",
+    "floors": {
+      "1": {
+        "theme": "The Burning Shore",
+        "boss_name": "Pele Awakens"
+      },
+      "2": {
+        "theme": "The Open Ocean",
+        "boss_name": "Kanaloa, Lord of the Deep"
+      },
+      "3": {
+        "theme": "The Throat of Te Parata",
+        "boss_name": "Te Parata"
+      }
+    }
+  },
+  "SEASONAL_MECHANIC": {
+    "currency_name": "Echoes",
+    "mechanics": [
+      {
+        "id": "maelstrom",
+        "quadrant_count": 4
+      }
+    ],
+    "floors": {
+      "1": {
+        "battle": [
+          {
+            "id": "maelstrom",
+            "quadrant_count": 1
+          }
+        ],
+        "boss": [
+          {
+            "id": "maelstrom",
+            "quadrant_count": 2
+          }
+        ]
+      },
+      "2": {
+        "battle": [
+          {
+            "id": "maelstrom",
+            "quadrant_count": 2
+          }
+        ],
+        "boss": [
+          {
+            "id": "maelstrom",
+            "quadrant_count": 3
+          }
+        ]
+      },
+      "3": {
+        "battle": [
+          {
+            "id": "maelstrom",
+            "quadrant_count": 4
+          }
+        ],
+        "boss": [
+          {
+            "id": "maelstrom",
+            "quadrant_count": 4
+          }
+        ]
+      }
+    }
+  },
+  "DECK_DEFINITIONS": [
+    {
+      "id": "1A",
+      "floor": 1,
+      "name": "Fishers of Kuʻula",
+      "cards": [
+        "Kaʻahupāhau",
+        "Hauwahine",
+        "Moʻoinanea",
+        "Canoe Builder",
+        "Fisherman of Kuʻula",
+        "Koa Warrior",
+        "Hula Dancer",
+        "Village Healer",
+        "Temple Drummer",
+        "Kiʻi"
+      ]
+    },
+    {
+      "id": "1B",
+      "floor": 1,
+      "name": "Children of the Forest",
+      "cards": [
+        "Lono",
+        "Hiʻiaka",
+        "Kamapuaʻa",
+        "Stone Carver",
+        "Tapa Weaver",
+        "Koa Warrior",
+        "Village Healer",
+        "Temple Drummer",
+        "Hula Dancer",
+        "Canoe Builder"
+      ]
+    },
+    {
+      "id": "1C",
+      "floor": 1,
+      "name": "The Night Marchers",
+      "cards": [
+        "Milu",
+        "Kapo",
+        "Nightmarchers",
+        "Kupua",
+        "Kiʻi",
+        "Lava Scout",
+        "Koa Warrior",
+        "Temple Drummer",
+        "Stone Carver",
+        "Hula Dancer"
+      ]
+    },
+    {
+      "id": "1-BOSS",
+      "floor": 1,
+      "name": "Pele Awakens",
+      "cards": [
+        "Pele",
+        "Kamapuaʻa",
+        "Hiʻiaka",
+        "Kapo",
+        "Kānehekili",
+        "Lava Scout",
+        "Koa Warrior",
+        "Stone Carver",
+        "Temple Drummer",
+        "Tapa Weaver"
+      ]
+    },
+    {
+      "id": "2A",
+      "floor": 2,
+      "name": "Shark Guardians",
+      "cards": [
+        "Kamohoaliʻi",
+        "Kaʻahupāhau",
+        "Ukupanipo",
+        "Hauwahine",
+        "Moʻoinanea",
+        "Kupua",
+        "Koa Warrior",
+        "Fisherman of Kuʻula",
+        "Canoe Builder",
+        "Temple Drummer"
+      ]
+    },
+    {
+      "id": "2B",
+      "floor": 2,
+      "name": "Storm Riders",
+      "cards": [
+        "Kū",
+        "Laʻamaomao",
+        "Kānehekili",
+        "Kapo",
+        "Nightmarchers",
+        "Hauwahine",
+        "Koa Warrior",
+        "Temple Drummer",
+        "Lava Scout",
+        "Kiʻi"
+      ]
+    },
+    {
+      "id": "2C",
+      "floor": 2,
+      "name": "Māui's Voyage",
+      "cards": [
+        "Māui",
+        "Kanaloa",
+        "Kupua",
+        "Laʻamaomao",
+        "Moʻoinanea",
+        "Hauwahine",
+        "Canoe Builder",
+        "Fisherman of Kuʻula",
+        "Koa Warrior",
+        "Hula Dancer"
+      ]
+    },
+    {
+      "id": "2D",
+      "floor": 2,
+      "name": "Fire and Ice",
+      "cards": [
+        "Pele",
+        "Kāne",
+        "Poliʻahu",
+        "Kamapuaʻa",
+        "Hiʻiaka",
+        "Ukupanipo",
+        "Hauwahine",
+        "Lava Scout",
+        "Stone Carver",
+        "Koa Warrior"
+      ]
+    },
+    {
+      "id": "2-BOSS",
+      "floor": 2,
+      "name": "Kanaloa, Lord of the Deep",
+      "cards": [
+        "Kanaloa",
+        "Kāne",
+        "Kamohoaliʻi",
+        "Kaʻahupāhau",
+        "Ukupanipo",
+        "Moʻoinanea",
+        "Hauwahine",
+        "Kupua",
+        "Poliʻahu",
+        "Koa Warrior"
+      ]
+    },
+    {
+      "id": "3A",
+      "floor": 3,
+      "name": "War Canoes of Kū",
+      "cards": [
+        "Kū",
+        "Kāne",
+        "Lono",
+        "Laʻamaomao",
+        "Kapo",
+        "Kānehekili",
+        "Milu",
+        "Nightmarchers",
+        "Hiʻiaka",
+        "Koa Warrior"
+      ]
+    },
+    {
+      "id": "3B",
+      "floor": 3,
+      "name": "The Drowned Spirits",
+      "cards": [
+        "Milu",
+        "Kapo",
+        "Kupua",
+        "Ukupanipo",
+        "Nightmarchers",
+        "Moʻoinanea",
+        "Hauwahine",
+        "Kānehekili",
+        "Pele",
+        "Māui"
+      ]
+    },
+    {
+      "id": "3C",
+      "floor": 3,
+      "name": "Sea of Fire",
+      "cards": [
+        "Pele",
+        "Kū",
+        "Lono",
+        "Kamapuaʻa",
+        "Poliʻahu",
+        "Hiʻiaka",
+        "Kānehekili",
+        "Kamohoaliʻi",
+        "Laʻamaomao",
+        "Hauwahine"
+      ]
+    },
+    {
+      "id": "3D",
+      "floor": 3,
+      "name": "Gods of the Four Currents",
+      "cards": [
+        "Kū",
+        "Kāne",
+        "Lono",
+        "Kanaloa",
+        "Kaʻahupāhau",
+        "Kapo",
+        "Hiʻiaka",
+        "Laʻamaomao",
+        "Moʻoinanea",
+        "Hauwahine"
+      ]
+    },
+    {
+      "id": "3-BOSS",
+      "floor": 3,
+      "name": "Te Parata",
+      "cards": [
+        "Te Parata",
+        "Kanaloa",
+        "Māui",
+        "Pele",
+        "Ukupanipo",
+        "Kapo",
+        "Kupua",
+        "Laʻamaomao",
+        "Moʻoinanea",
+        "Hauwahine"
+      ]
+    }
+  ],
+  "shop": [
+    {
+      "id": "te_parata_s1_boss_card",
+      "name": "Te Parata",
+      "type": "seasonal_card",
+      "cost": 400,
+      "max_quantity": 1,
+      "preview_image_url": "te-parata/te-parata.webp"
+    },
+    {
+      "id": "te_parata_s1_card_back",
+      "name": "Te Parata",
+      "type": "card_back",
+      "cost": 100,
+      "max_quantity": 1,
+      "preview_image_url": "cards/backs/te-parata.webp"
+    },
+    {
+      "id": "te_parata_s1_card_border",
+      "name": "Te Parata",
+      "type": "card_border",
+      "cost": 75,
+      "max_quantity": 1,
+      "preview_image_url": "borders/te-parata.webp"
+    },
+    {
+      "id": "te_parata_s1_variant_1",
+      "name": "Māui Variant",
+      "type": "art_variant",
+      "cost": 50,
+      "max_quantity": 1,
+      "preview_image_url": "te-parata/maui-2.webp"
+    },
+    {
+      "id": "te_parata_s1_variant_2",
+      "name": "Pele Variant",
+      "type": "art_variant",
+      "cost": 50,
+      "max_quantity": 1,
+      "preview_image_url": "te-parata/pele.webp"
+    },
+    {
+      "id": "te_parata_s1_variant_3",
+      "name": "Kū Variant",
+      "type": "art_variant",
+      "cost": 50,
+      "max_quantity": 1,
+      "preview_image_url": "te-parata/ku.webp"
+    },
+    {
+      "id": "te_parata_s1_variant_4",
+      "name": "Ukupanipo Variant",
+      "type": "art_variant",
+      "cost": 50,
+      "max_quantity": 1,
+      "preview_image_url": "te-parata/ukupanipo.webp"
+    },
+    {
+      "id": "te_parata_s1_variant_5",
+      "name": "Moʻoinanea Variant",
+      "type": "art_variant",
+      "cost": 50,
+      "max_quantity": 1,
+      "preview_image_url": "te-parata/mooinanea.webp"
+    },
+    {
+      "id": "te_parata_s1_variant_6",
+      "name": "Hiʻiaka Variant",
+      "type": "art_variant",
+      "cost": 50,
+      "max_quantity": 1,
+      "preview_image_url": "te-parata/hiiaka.webp"
+    },
+    {
+      "id": "te_parata_s1_variant_7",
+      "name": "Hauwahine Variant",
+      "type": "art_variant",
+      "cost": 50,
+      "max_quantity": 1,
+      "preview_image_url": "te-parata/hauwahine.webp"
+    },
+    {
+      "id": "te_parata_s1_variant_8",
+      "name": "Koa Warrior Variant",
+      "type": "art_variant",
+      "cost": 50,
+      "max_quantity": 1,
+      "preview_image_url": "te-parata/koa-warrior.webp"
+    },
+    {
+      "id": "te_parata_s1_variant_9",
+      "name": "Temple Drummer Variant",
+      "type": "art_variant",
+      "cost": 50,
+      "max_quantity": 1,
+      "preview_image_url": "te-parata/temple-drummer.webp"
+    },
+    {
+      "id": "te_parata_s1_variant_10",
+      "name": "Canoe Builder Variant",
+      "type": "art_variant",
+      "cost": 50,
+      "max_quantity": 1,
+      "preview_image_url": "te-parata/canoe-builder.webp"
+    },
+    {
+      "id": "te_parata_s1_pack",
+      "name": "Card Pack",
+      "type": "pack",
+      "cost": 25,
+      "max_quantity": 5
+    }
+  ],
+  "rewards": {
+    "easy_win": 3,
+    "hard_win": 5,
+    "boss_win": 10,
+    "loss": 0,
+    "random_win": 0,
+    "floor_1_clear": 8,
+    "floor_2_clear": 12,
+    "full_run_clear": 35
+  },
+  "effects": [
+    "effects/saga/maelstrom/maelstrom-exhale.webp",
+    "effects/saga/maelstrom/maelstrom-vortex.webp"
+  ],
+  "base_art": {
+    "Fisherman of Kuʻula": "polynesian/fisherman.webp",
+    "Hula Dancer": "polynesian/hula-dancer.webp",
+    "Kamapuaʻa": "polynesian/kamapuaa.webp",
+    "Kamohoaliʻi": "polynesian/kamohoalii.webp",
+    "Kanaloa": "polynesian/kanaloa.webp",
+    "Kapo": "polynesian/kapo.webp",
+    "Kaʻahupāhau": "polynesian/kaahupahau.webp",
+    "Kiʻi": "polynesian/kii.webp",
+    "Kupua": "polynesian/kupua.webp",
+    "Kāne": "polynesian/kane.webp",
+    "Kānehekili": "polynesian/kanehekili.webp",
+    "Lava Scout": "polynesian/lava-scout.webp",
+    "Laʻamaomao": "polynesian/laamaomao.webp",
+    "Lono": "polynesian/lono.webp",
+    "Milu": "polynesian/milu.webp",
+    "Māui": "polynesian/maui.webp",
+    "Nightmarchers": "polynesian/nightmarchers.webp",
+    "Pele": "polynesian/pele.webp",
+    "Poliʻahu": "polynesian/poliahu.webp",
+    "Stone Carver": "polynesian/stone-carver.webp",
+    "Tapa Weaver": "polynesian/tapa-weaver.webp",
+    "Village Healer": "polynesian/village-healer.webp"
+  }
+}

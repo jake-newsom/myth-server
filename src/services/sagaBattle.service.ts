@@ -1,3 +1,4 @@
+import { chooseOpening } from "../game-engine/ai.neural";
 import { initializeBattleMechanics } from "../game-engine/battleMechanics";
 import { resolveSagaMechanics } from "../game-engine/sagaBattle.configuration";
 import { trackGameStarted } from "./gameTelemetry.service";
@@ -8,7 +9,6 @@ import { GameLogic, GameStatus } from "../game-engine/game.logic";
 import {
   applyPlayerMulligan,
   bootstrapSoloMulliganForClient,
-  chooseAIMulligan,
 } from "../game-engine/game.mulligan";
 import { hydrateGameStateCards } from "../game-engine/game.utils";
 import {
@@ -45,11 +45,106 @@ import { SAGA_FLOOR_DEFINITIONS } from "../types/sagaMap.types";
 import type { SagaMapNode } from "../types/sagaMap.types";
 import SagaService from "./saga.service";
 import SagaCurrencyService, {
-  SAGA_CURRENCY_REWARDS,
+  sagaRewards,
 } from "./sagaCurrency.service";
 import SagaRewardService from "./sagaReward.service";
 import SagaDefeatService from "./sagaDefeat.service";
 import SagaRandomBattleService from "./sagaRandomBattle.service";
+import PlayerCosmeticsService from "./playerCosmetics.service";
+
+/**
+ * Season-configured title for beating the final boss with no earlier attempt
+ * at that node in this run (defeats keep the player on the node, and every
+ * attempt is its own games row). Config: boss_configs.floor_3.first_attempt_title
+ * = titles.code_key. Returns the granted title name, or null.
+ */
+export async function grantFinalBossFirstAttemptTitle(
+  userId: string,
+  runId: string,
+  seasonId: string,
+  nodeId: string,
+  gameId: string
+): Promise<string | null> {
+  const season = await SagaSeasonModel.findById(seasonId);
+  const floor3 = (season?.boss_configs as Record<string, Record<string, unknown>> | undefined)?.floor_3;
+  const code = floor3?.first_attempt_title;
+  if (typeof code !== "string" || !code) return null;
+
+  const { rows: prior } = await db.query(
+    `SELECT 1 FROM games
+     WHERE saga_run_id = $1 AND saga_node_id = $2 AND game_id <> $3
+     LIMIT 1`,
+    [runId, nodeId, gameId]
+  );
+  if (prior.length) return null;
+
+  const { rows } = await db.query(
+    `SELECT title_id, name FROM titles WHERE code_key = $1 AND is_active = true`,
+    [code]
+  );
+  if (!rows.length) return null;
+  const granted = await PlayerCosmeticsService.grantTitle(userId, rows[0].title_id, `saga:${seasonId}`);
+  return granted ? rows[0].name : null;
+}
+
+/**
+ * Season-configured title for beating the final boss at all (a full run
+ * clear). Config: boss_configs.floor_3.clear_title = titles.code_key.
+ * Granting is idempotent, so a repeat clear returns null. Returns the
+ * granted title name, or null.
+ */
+export async function grantFinalBossClearTitle(
+  userId: string,
+  seasonId: string
+): Promise<string | null> {
+  const season = await SagaSeasonModel.findById(seasonId);
+  const floor3 = (season?.boss_configs as Record<string, Record<string, unknown>> | undefined)?.floor_3;
+  const code = floor3?.clear_title;
+  if (typeof code !== "string" || !code) return null;
+  const { rows } = await db.query(
+    `SELECT title_id, name FROM titles WHERE code_key = $1 AND is_active = true`,
+    [code]
+  );
+  if (!rows.length) return null;
+  const granted = await PlayerCosmeticsService.grantTitle(userId, rows[0].title_id, `saga:${seasonId}`);
+  return granted ? rows[0].name : null;
+}
+
+/**
+ * Season-configured avatar frame for clearing the run without losing a single
+ * battle (Namazu's Kaname-ishi). Config: boss_configs.floor_3.flawless_frame =
+ * avatar_frames.code_key. "Flawless" = no other games row in this run, on any
+ * node (incl. random battles), that the player did not win. Idempotent; returns
+ * the granted frame name, or null.
+ */
+export async function grantFlawlessClearFrame(
+  userId: string,
+  runId: string,
+  seasonId: string,
+  gameId: string
+): Promise<string | null> {
+  const season = await SagaSeasonModel.findById(seasonId);
+  const floor3 = (season?.boss_configs as Record<string, Record<string, unknown>> | undefined)?.floor_3;
+  const code = floor3?.flawless_frame;
+  if (typeof code !== "string" || !code) return null;
+
+  const { rows: lost } = await db.query(
+    `SELECT 1 FROM games
+     WHERE saga_run_id = $1 AND game_id <> $2
+       AND winner_id IS DISTINCT FROM $3
+     LIMIT 1`,
+    [runId, gameId, userId]
+  );
+  if (lost.length) return null;
+
+  const { rows } = await db.query(
+    `SELECT frame_id, name FROM avatar_frames WHERE code_key = $1`,
+    [code]
+  );
+  if (!rows.length) return null;
+  const granted = await PlayerCosmeticsService.grantFrame(userId, rows[0].frame_id, `saga:${seasonId}`);
+  return granted ? rows[0].name : null;
+}
 
 function httpError(statusCode: number, message: string): Error & { statusCode: number } {
   const err = new Error(message) as Error & { statusCode: number };
@@ -76,13 +171,14 @@ function findNodeInMap(
 }
 
 function battleCurrencyReward(
+  rewards: Awaited<ReturnType<typeof sagaRewards>>,
   node: SagaMapNode,
   won: boolean
 ): number {
-  if (!won) return SAGA_CURRENCY_REWARDS.loss;
-  if (node.type === "boss") return SAGA_CURRENCY_REWARDS.boss_win;
-  if (node.battle_difficulty === "hard") return SAGA_CURRENCY_REWARDS.hard_win;
-  return SAGA_CURRENCY_REWARDS.easy_win;
+  if (!won) return rewards.loss;
+  if (node.type === "boss") return rewards.boss_win;
+  if (node.battle_difficulty === "hard") return rewards.hard_win;
+  return rewards.easy_win;
 }
 
 function findBossOpeningCardInstanceId(
@@ -200,7 +296,8 @@ const SagaBattleService = {
       throw httpError(500, "Battle node has no enemy deck assigned");
     }
 
-    await DeckService.validateAIDeck(enemyDeckId);
+    const allowed = Object.values(season.enemy_decks).flat();
+    await DeckService.validateAIDeck(enemyDeckId, allowed.includes(enemyDeckId));
     let aiInstanceIds = await DeckService.getDeckCardInstances(enemyDeckId);
     if (aiInstanceIds.length === 0) {
       throw httpError(500, "Enemy deck is empty");
@@ -275,13 +372,13 @@ const SagaBattleService = {
     initializeBattleMechanics(gameState, resolveSagaMechanics(season.seasonal_mechanic, {
       defeats_per_destroy: worldsEndThreshold,
       pre_destroyed_tiles: preDestroyed,
-    }));
+    }, { floor: run.current_floor, type: node.type === "boss" ? "boss" : "battle" }));
 
     const startingPlayerId =
       Math.random() < 0.5 ? playerId : AI_PLAYER_ID;
     gameState.current_player_id = startingPlayerId;
 
-    const aiReplacedIds = chooseAIMulligan(gameState, AI_PLAYER_ID).filter(
+    const aiReplacedIds = (await chooseOpening(gameState, AI_PLAYER_ID)).filter(
       (instanceId) => instanceId !== forcedAiOpeningCardInstanceId
     );
     const aiMulliganResult = applyPlayerMulligan(
@@ -390,7 +487,7 @@ const SagaBattleService = {
     const node = findNodeInMap(run.node_map, game.saga_node_id);
     if (!node) return null;
 
-    const currencyDelta = battleCurrencyReward(node, won);
+    const currencyDelta = battleCurrencyReward(await sagaRewards(run.season_id), node, won);
     let balance = await SagaCurrencyService.getBalance(
       userId,
       run.season_id
@@ -411,6 +508,8 @@ const SagaBattleService = {
     }
 
     let pendingReward = undefined;
+    const titlesGranted: string[] = [];
+    const framesGranted: string[] = [];
 
     if (won) {
       const gameState =
@@ -428,6 +527,29 @@ const SagaBattleService = {
           userId,
           game.saga_node_id
         );
+        // Side reward: the run is already complete, so never fail the response over it.
+        try {
+          const title = await grantFinalBossFirstAttemptTitle(
+            userId, run.run_id, run.season_id, game.saga_node_id, gameId
+          );
+          if (title) titlesGranted.push(title);
+        } catch (err) {
+          console.error("[saga] first-attempt title grant failed", err);
+        }
+        try {
+          const title = await grantFinalBossClearTitle(userId, run.season_id);
+          if (title) titlesGranted.push(title);
+        } catch (err) {
+          console.error("[saga] clear title grant failed", err);
+        }
+        try {
+          const frame = await grantFlawlessClearFrame(
+            userId, run.run_id, run.season_id, gameId
+          );
+          if (frame) framesGranted.push(frame);
+        } catch (err) {
+          console.error("[saga] flawless frame grant failed", err);
+        }
       } else {
         pendingReward = await SagaRewardService.startBattleRewardNode(
           run.run_id,
@@ -462,6 +584,8 @@ const SagaBattleService = {
       run_currency_delta: currencyDelta,
       map_view: mapView,
       pending_reward: pendingReward,
+      ...(titlesGranted.length ? { titles_granted: titlesGranted } : {}),
+      ...(framesGranted.length ? { frames_granted: framesGranted } : {}),
     };
   },
 

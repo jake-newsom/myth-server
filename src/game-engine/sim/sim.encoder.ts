@@ -262,3 +262,34 @@ export class StateEncoder {
     };
   }
 }
+
+// Horizontal reflection for a second estimate of the same position.
+// Reflect current and base directional power as well as tile locations.
+// Do not transform engine state or change the model's feature layout.
+export function reflectEncoded(e: EncodedState): EncodedState {
+  const tiles = new Array<number>(e.tiles.length);
+  const tileAbility = new Array<number>(BOARD_TILES);
+  const tileCharacter = new Array<number>(BOARD_TILES);
+  function swapSides(values: number[], right: number) {
+    const tmp = values[right];
+    values[right] = values[right + 2];
+    values[right + 2] = tmp;
+  }
+  for (let i = 0; i < BOARD_TILES; i++) {
+    const source = i ^ 3; // reverse columns within each row of four
+    const start = i * TILE_FEATURES;
+    for (let j = 0; j < TILE_FEATURES; j++) {
+      tiles[start + j] = e.tiles[source * TILE_FEATURES + j];
+    }
+    swapSides(tiles, start + 4);
+    swapSides(tiles, start + 8);
+    tileAbility[i] = e.tileAbility[source];
+    tileCharacter[i] = e.tileCharacter[source];
+  }
+  const hand = e.hand.slice();
+  for (let start = 0; start < hand.length; start += HAND_FEATURES) {
+    swapSides(hand, start + 2);
+    swapSides(hand, start + 6);
+  }
+  return { ...e, tiles, tileAbility, tileCharacter, hand };
+}

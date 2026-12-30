@@ -1,4 +1,5 @@
 import { GameLogic } from "./game.logic";
+import { isOffsetFaulted } from "./battleMechanic.faults";
 import { GameState, BoardPosition } from "../types/game.types";
 import { InGameCard } from "../types/card.types";
 import * as validators from "./game.validators";
@@ -595,7 +596,8 @@ export class AILogic {
         ny >= 0 &&
         ny < GAME_CONFIG.BOARD_SIZE &&
         gameState.board[ny][nx] !== null &&
-        gameState.board[ny][nx]!.card
+        gameState.board[ny][nx]!.card &&
+        !isOffsetFaulted(gameState, position, dir.dx, dir.dy)
       ) {
         const adjacentCell = gameState.board[ny][nx]!;
         if (adjacentCell.card!.owner !== aiPlayerId) {
@@ -659,6 +661,7 @@ export class AILogic {
     action_type: string;
     user_card_instance_id: string;
     position: BoardPosition;
+    targetPosition?: BoardPosition;
   } | null> {
     const playerId =
       forPlayerId ??

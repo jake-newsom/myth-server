@@ -1,3 +1,5 @@
+import { undertowTargets } from "../undertow";
+import type { CardMovedEvent } from "../../types/game-engine.types";
 import { InGameCard, PowerValues, TemporaryEffect, TriggerMoment } from "../../types/card.types";
 import {
   AbilityMap,
@@ -13,6 +15,7 @@ import {
   TileTerrain,
 } from "../../types/game.types";
 import {
+  applyTileEffectsToMovedCard,
   addTempBuff,
   updateCurrentPower,
   debuff,
@@ -144,6 +147,49 @@ export const polynesianCombatResolvers: CombatResolverMap = {
 };
 
 export const polynesianAbilities: AbilityMap = {
+  te_parata_undertow: ({ state, triggerCard, position, targetPosition }) => {
+    const board = state.board;
+    const pairs = undertowTargets(board, triggerCard.owner, position);
+    const pair = targetPosition
+      ? pairs.find(({ x, y, swapWith }) =>
+          x === targetPosition.x && y === targetPosition.y &&
+          swapWith.x === targetPosition.swapWith?.x && swapWith.y === targetPosition.swapWith?.y)
+      : pairs[0];
+    if (!pair) {
+      if (targetPosition) throw new Error("Invalid ability target");
+      return [];
+    }
+
+    const { x, y, swapWith } = pair;
+    const from = { x, y };
+    const source = board[y][x];
+    const destination = board[swapWith.y][swapWith.x];
+    const enemy = source.card!;
+    const partner = destination.card!;
+    source.card = partner;
+    destination.card = enemy;
+
+    // One atomic event prevents the first move overwriting the second card.
+    const swap: CardMovedEvent = {
+      type: EVENT_TYPES.CARD_MOVED, eventId: uuidv4(), timestamp: Date.now(),
+      cardId: enemy.user_card_instance_id, swapCardId: partner.user_card_instance_id,
+      fromPosition: from, toPosition: swapWith, animation: "undertow",
+      sourcePlayerId: triggerCard.owner,
+    };
+    return [
+      swap,
+      ...applyTileEffectsToMovedCard(enemy, swapWith, board),
+      ...applyTileEffectsToMovedCard(partner, from, board),
+      debuff(enemy, -2, {
+        name: "Undertow", position: swapWith,
+        data: {
+          actingPlayerId: triggerCard.owner, sourceCard: triggerCard,
+          sourcePlayerId: triggerCard.owner, turnNumber: state.turn_number,
+        },
+      }),
+    ];
+  },
+
   // Aumakua's Path (OnDefend half): grant +2 to a random SEA card in your hand.
   // The "cannot be DEFEATED by enemies with lower total power" passive lives in
   // the combat resolver above.

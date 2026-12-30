@@ -47,6 +47,13 @@ import {
 import { flipCard } from "../game.utils";
 import { getPositionOfCardById, getCardHighestPower } from "../ability.utils";
 import { randomInt } from "../simulation.rng";
+import {
+  boardLineEdges,
+  faultsChangedEvent,
+  openFaults,
+  pickEarthshakerSide,
+  sideTowards,
+} from "../battleMechanic.faults";
 import { v4 as uuidv4 } from "uuid";
 
 /**
@@ -1064,6 +1071,36 @@ export const japaneseAbilities: AbilityMap = {
   },
 
   // Bone Chill: All adjacent enemies lose 2 power.
+  // Earthshaker (Namazu, AfterCombat): choose a side; a FAULT splits the board
+  // along that WHOLE line until the end of the owner's next turn. The player
+  // picks by tapping the adjacent tile on that side (reuses targetPosition);
+  // AI / timeout / no target -> pickEarthshakerSide. The fault belongs to the
+  // board: moving, defeating or destroying Namazu later never closes it.
+  namazu_earthshaker: (context) => {
+    const { position, triggerCard, targetPosition, state } = context;
+    const onBoard =
+      state.board[position.y]?.[position.x]?.card?.user_card_instance_id ===
+      triggerCard.user_card_instance_id;
+    if (!onBoard) return [];
+
+    let side;
+    if (targetPosition) {
+      side = sideTowards(state, position, targetPosition);
+      if (!side) throw new Error("Invalid ability target");
+    } else {
+      side = pickEarthshakerSide(state, position, triggerCard.owner);
+    }
+    if (!side) return [];
+
+    const opened = openFaults(
+      state,
+      boardLineEdges(state, position, side),
+      "card",
+      triggerCard.user_card_instance_id
+    );
+    return [{ ...faultsChangedEvent(state, { opened }), position, delayAfterMs: 200 }];
+  },
+
   gashadokuro_bone_chill: (context) => {
     const {
       position,

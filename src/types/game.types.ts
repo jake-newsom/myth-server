@@ -10,6 +10,7 @@ export { InGameCard };
  * Type definitions for game engine and related components
  */
 
+export type AbilityTarget = BoardPosition & { swapWith?: BoardPosition };
 export type BoardPosition = { x: number; y: number };
 
 export type CardPower = {
@@ -81,6 +82,8 @@ export interface DeckEffectState {
 export interface Player {
   user_id: string;
   hand: string[];
+  /** Server only. Cards in this hand previously shown to the other player. */
+  revealed_hand_ids?: string[];
   deck: string[];
   discard_pile: string[];
   score: number;
@@ -151,6 +154,11 @@ export interface PendingChoice {
 export interface GameState {
   board: GameBoard;
   mechanics?: import("./battleMechanic.types").BattleMechanicState[];
+  /**
+   * Active FAULTS (Namazu saga / Namazu card): edges standard combat cannot
+   * cross. Abilities ignore them. Optional and additive — absent = no faults.
+   */
+  faults?: import("./battleMechanic.types").FaultEdge[];
   player1: Player;
   player2: Player;
   current_player_id: string;
@@ -233,6 +241,8 @@ export interface ReplayMove {
   y: number;
   tx?: number;
   ty?: number;
+  sx?: number;
+  sy?: number;
 }
 
 export interface GameAction {
@@ -248,7 +258,7 @@ export interface GameAction {
   position?: BoardPosition;
   // Player-chosen target for abilities that require selecting a board card
   // (e.g. urashima_time_shift, tawara_piercing_shot). Validated server-side.
-  targetPosition?: BoardPosition;
+  targetPosition?: AbilityTarget;
   replaced_card_instance_ids?: string[]; // For mulligan action
   // Chosen enemy hand card(s) for an interactive reveal-hand choice (handChoice).
   chosen_card_ids?: string[];

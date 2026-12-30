@@ -155,6 +155,7 @@ const SagaDraftService = {
     const season = await SagaSeasonModel.findById(seasonId);
     if (!season) throw httpError(404, "Saga season not found");
 
+    await SagaService.assertSeasonInRotation(season);
     await SagaService.expireStaleInstanceRun(playerId, seasonId);
 
     const existing = await SagaRunModel.findActiveByPlayerAndSeason(

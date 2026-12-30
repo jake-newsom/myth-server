@@ -60,6 +60,10 @@ export interface SagaBattleCompletionResult {
   map_view?: unknown;
   /** Present on victory — claim via POST /rewards/battle before map advances */
   pending_reward?: import("./sagaReward.types").SagaPendingNodeReward;
+  /** Titles granted by this battle (e.g. final boss on the first attempt). Additive. */
+  titles_granted?: string[];
+  /** Avatar frames granted by this battle (e.g. flawless full clear). Additive; old clients ignore it. */
+  frames_granted?: string[];
   defeat_result?: import("./sagaLifecycle.types").SagaDefeatResult;
 }
 

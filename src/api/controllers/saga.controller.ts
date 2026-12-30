@@ -1,3 +1,4 @@
+import {supportsSaga} from "../middlewares/sagaAccess";
 import { Response, NextFunction } from "express";
 import { AuthenticatedRequest } from "../../types/middleware.types";
 import SagaService from "../../services/saga.service";
@@ -156,7 +157,7 @@ export const SagaController = {
   async listSeasons(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
       const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 50;
-      const seasons = await SagaService.listSeasons(limit);
+      const seasons = (await SagaService.listSeasons(limit)).filter(s => supportsSaga(s.min_app_version,getClientVersionFromHeader(req.headers)));
       res.status(200).json({ status: "success", data: seasons });
     } catch (error) {
       handleError(error, res, next, "Failed to list saga seasons");

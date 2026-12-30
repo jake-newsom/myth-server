@@ -1,3 +1,4 @@
+import { chooseOpening } from "../game-engine/ai.neural";
 import { claimPrintNumbers } from "../utils/printNumber";
 /**
  * Tower Service - Handles Infinite Tower game logic and rewards
@@ -28,7 +29,6 @@ import { AI_PLAYER_ID } from "../api/controllers/game.controller";
 import {
   applyPlayerMulligan,
   bootstrapSoloMulliganForClient,
-  chooseAIMulligan,
 } from "../game-engine/game.mulligan";
 import { clientSupportsMulligan } from "../utils/clientVersion";
 import EventMechanicService from "./eventMechanic.service";
@@ -566,7 +566,7 @@ class TowerService {
       }
 
       // AI auto-commits its mulligan at game creation (player2 is always AI in tower).
-      const aiReplacedIds = chooseAIMulligan(initialGameState, AI_PLAYER_ID);
+      const aiReplacedIds = (await chooseOpening(initialGameState, AI_PLAYER_ID));
       const aiMulliganResult = applyPlayerMulligan(
         initialGameState,
         AI_PLAYER_ID,

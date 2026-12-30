@@ -719,6 +719,10 @@ export class AbilityAnalyzer {
         (e) => getCardTotalPower(e) < tawaraPower
       );
       score += hasWeakerEnemy ? AI_CONFIG.MOVE_EVALUATION.FLIP_ENEMY_VALUE : 10;
+    } else if (abilityName === "namazu_earthshaker") {
+      // Board-wide fault line on its best side (see pickEarthshakerSide):
+      // defensive, symmetric, 3 turns. Worth more with enemies around it.
+      score += 20 + adjacentEnemies.length * AI_CONFIG.MOVE_EVALUATION.DEBUFF_ENEMY_VALUE;
     } else if (abilityName === "yamata_many_heads") {
       // -1 to enemies in row or column
       score += (cardsInRow.length + cardsInColumn.length) * AI_CONFIG.MOVE_EVALUATION.DEBUFF_ENEMY_VALUE * 0.5;

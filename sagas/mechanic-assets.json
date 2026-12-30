@@ -1,0 +1,36 @@
+{
+  "maelstrom": [
+    "effects/saga/maelstrom/maelstrom-exhale.webp",
+    "effects/saga/maelstrom/maelstrom-vortex.webp"
+  ],
+  "fault_lines": [
+    "effects/saga/namazu/fault-rupture.webp",
+    "effects/saga/namazu/fault-seal.webp",
+    "effects/saga/namazu/kit/h-cap-end-glow.webp",
+    "effects/saga/namazu/kit/h-cap-end.webp",
+    "effects/saga/namazu/kit/h-cap-start-glow.webp",
+    "effects/saga/namazu/kit/h-cap-start.webp",
+    "effects/saga/namazu/kit/h-mid-1-glow.webp",
+    "effects/saga/namazu/kit/h-mid-1.webp",
+    "effects/saga/namazu/kit/h-mid-2-glow.webp",
+    "effects/saga/namazu/kit/h-mid-2.webp",
+    "effects/saga/namazu/kit/h-mid-3-glow.webp",
+    "effects/saga/namazu/kit/h-mid-3.webp",
+    "effects/saga/namazu/kit/rubble-1-glow.webp",
+    "effects/saga/namazu/kit/rubble-1.webp",
+    "effects/saga/namazu/kit/rubble-2-glow.webp",
+    "effects/saga/namazu/kit/rubble-2.webp",
+    "effects/saga/namazu/kit/v-cap-end-glow.webp",
+    "effects/saga/namazu/kit/v-cap-end.webp",
+    "effects/saga/namazu/kit/v-cap-start-glow.webp",
+    "effects/saga/namazu/kit/v-cap-start.webp",
+    "effects/saga/namazu/kit/v-mid-1-glow.webp",
+    "effects/saga/namazu/kit/v-mid-1.webp",
+    "effects/saga/namazu/kit/v-mid-2-glow.webp",
+    "effects/saga/namazu/kit/v-mid-2.webp",
+    "effects/saga/namazu/kit/v-mid-3-glow.webp",
+    "effects/saga/namazu/kit/v-mid-3.webp",
+    "effects/saga/namazu/namazu-shadow-h.webp",
+    "effects/saga/namazu/namazu-shadow-v.webp"
+  ]
+}

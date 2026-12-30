@@ -1,3 +1,4 @@
+import { invokeAbility, recordClash } from "./battle-vfx";
 import { refreshMechanicTilePower } from "./battleMechanic.power";
 import {
   GameState,
@@ -22,12 +23,15 @@ import {
   CardEvent,
   CardPowerChangedEvent,
   CardMovedEvent,
+  BoardQuadrantRotatedEvent,
   TileEvent,
   EVENT_TYPES,
   TriggerContext,
   COMBAT_TYPES,
   ClashInfo,
 } from "../types/game-engine.types";
+import { movesFromRotation } from "./battleMechanic.tiles";
+import { isEdgeFaulted } from "./battleMechanic.faults";
 import { emitAchievementEvent, emitDailyTaskEvent } from "./achievement.events";
 
 // Helper function to safely check if an ability has a specific trigger
@@ -211,7 +215,9 @@ type CombatResult = {
 export function resolveCombat(
   gameState: GameState,
   position: BoardPosition,
-  playerId: string
+  playerId: string,
+  /** Player-chosen target, forwarded to AfterCombat abilities (Namazu's side pick). */
+  targetPosition?: BoardPosition
 ): CombatResult {
   const events: BaseGameEvent[] = [];
 
@@ -275,6 +281,25 @@ export function resolveCombat(
           const placedCardPower = placedCell.card.current_power[dir.from];
           const adjacentCardPower = adjacentCell.card.current_power[dir.to];
 
+          // FAULT: no standard combat across a cracked edge. Abilities are
+          // unaffected. Only a would-be capture gets feedback; a blocked loss
+          // or tie is a non-event.
+          if (isEdgeFaulted(gameState, position, dir.from)) {
+            if (placedCardPower > adjacentCardPower) {
+              events.push({
+                type: EVENT_TYPES.COMBAT_BLOCKED_BY_FAULT,
+                eventId: uuidv4(),
+                timestamp: Date.now(),
+                sourcePlayerId: playerId,
+                attacker: { x: position.x, y: position.y },
+                defender: { x: nx, y: ny },
+                side: dir.from,
+                delayAfterMs: 400,
+              } as BaseGameEvent);
+            }
+            continue;
+          }
+
           if (placedCardPower > adjacentCardPower) {
             // flipCard owns all defeat-prevention logic (lockedTurns,
             // BlockDefeat effect, self-defense and ally combat resolvers).
@@ -332,6 +357,7 @@ export function resolveCombat(
                 outcome: placedCardPower === adjacentCardPower ? "tie" : "lose",
               },
             } as CardEvent);
+            recordClash(events[events.length - 1], gameState, placedCell.card);
 
             events.push(
               ...triggerAbilities(TriggerMoment.OnDefend, {
@@ -355,6 +381,7 @@ export function resolveCombat(
           triggerCard: placedCell.card,
           triggerMoment: TriggerMoment.AfterCombat,
           position,
+          targetPosition,
         })
       );
 
@@ -432,6 +459,7 @@ export function flipCard(
         ? { clash: { ...metadata.clash, outcome: "prevented" as const } }
         : {}),
     } as CardEvent);
+    if (metadata?.clash) recordClash(out[out.length - 1], state, source, protectingCard);
     out.push(
       ...triggerAbilities(TriggerMoment.OnDefend, {
         state,
@@ -623,6 +651,8 @@ export function flipCard(
     ...(metadata?.clash ? { clash: metadata.clash } : {}),
   } as CardEvent);
 
+  if (metadata?.clash) recordClash(events[events.length - 1], state, source);
+
   // Flip-consequence events animate after the flip.
   events.push(...onFlipEvents);
 
@@ -685,6 +715,8 @@ function stampAbilityMetadata(
   ability: { name?: string; sound_effect?: string | null }
 ): void {
   for (const event of events) {
+    // The sound belongs to the captures: a gambit that takes nothing is silent.
+    if (event.type === EVENT_TYPES.GAMBIT_ROLLED) continue;
     if (ability.sound_effect && !event.soundEffect) {
       event.soundEffect = ability.sound_effect;
     }
@@ -718,7 +750,7 @@ export function triggerAbilities(
           triggerCard,
           triggerMoment: trigger,
         };
-        const abilityEvents = abilityFunction(contextWithTrigger);
+        const abilityEvents = invokeAbility(abilityFunction, contextWithTrigger, getAbilityId(ability));
         stampAbilityMetadata(abilityEvents, ability);
         events.push(...abilityEvents);
         updateAllBoardCards(state);
@@ -796,9 +828,21 @@ export function triggerMoveAbilities(
   state: GameState,
   producedEvents: BaseGameEvent[]
 ): BaseGameEvent[] {
-  const moveEvents = producedEvents.filter(
-    (event) => event.type === EVENT_TYPES.CARD_MOVED
-  ) as CardMovedEvent[];
+  const moveEvents: CardMovedEvent[] = [];
+  for (const event of producedEvents) {
+    if (event.type === EVENT_TYPES.CARD_MOVED) {
+      const move = event as CardMovedEvent;
+      moveEvents.push(move);
+      if (move.swapCardId) {
+        moveEvents.push({ ...move, cardId: move.swapCardId, swapCardId: undefined,
+          fromPosition: move.toPosition, toPosition: move.fromPosition });
+      }
+    } else if (event.type === EVENT_TYPES.BOARD_QUADRANT_ROTATED) {
+      // Quadrant rotation moves cards without per-card CARD_MOVED events (the
+      // client animates the rotation as one), so expand it for OnMove here.
+      moveEvents.push(...movesFromRotation(event as BoardQuadrantRotatedEvent));
+    }
+  }
 
   if (moveEvents.length === 0) return [];
 
@@ -841,7 +885,7 @@ export function triggerIndirectAbilities(
           if (triggerCard) {
             contextWithTrigger.originalTriggerCard = triggerCard;
           }
-          const handAbilityEvents = abilityFunction(contextWithTrigger);
+          const handAbilityEvents = invokeAbility(abilityFunction, contextWithTrigger, getAbilityId(ability));
           stampAbilityMetadata(handAbilityEvents, ability);
           events.push(...handAbilityEvents);
         }
@@ -929,7 +973,8 @@ export function triggerIndirectAbilities(
       anyContext.originalTriggerCard = triggerCard;
     }
 
-    const abilityEvents = getAbilityHandler(ability)?.(anyContext);
+    const handler = getAbilityHandler(ability);
+    const abilityEvents = handler && invokeAbility(handler, anyContext, getAbilityId(ability));
     if (abilityEvents) {
       stampAbilityMetadata(abilityEvents, ability);
       events.push(...abilityEvents);
@@ -1070,6 +1115,9 @@ export function discardCardSync(
   }
 
   const discardedCardId = player.hand.splice(cardIndex, 1)[0];
+  if (player.revealed_hand_ids) {
+    player.revealed_hand_ids = player.revealed_hand_ids.filter(id => player.hand.includes(id));
+  }
   player.discard_pile.push(discardedCardId);
 
   events.push({

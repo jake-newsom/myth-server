@@ -23,6 +23,10 @@ export interface SagaSeasonOverview {
   currency_balance: number;
   /** ISO timestamp when the current biweekly instance period ends. */
   instance_period_ends_at: string;
+  /** Client presentation hints for this season; may be empty. */
+  theme?: Record<string, unknown>;
+  /** Season that rotates in at instance_period_ends_at (may equal this one). */
+  next_season?: { season_id: string; season_name: string } | null;
   active_run: {
     run_id: string;
     current_floor: number;

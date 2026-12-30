@@ -1,3 +1,4 @@
+import type { AbilityTarget } from "../../types/game.types";
 import { BoardPosition, DeckEffectType, GameState } from "../../types/game.types";
 import { InGameCard } from "../../types/card.types";
 
@@ -23,6 +24,7 @@ export interface DeckPool {
 export interface SimMove {
   cardId: string;
   position: BoardPosition;
+  targetPosition?: AbilityTarget;
 }
 
 /**
@@ -53,6 +55,7 @@ export interface SimGameResult {
   turns: number;
   durationMs: number;
   /** Total decision time per seat, for ms/move reporting. */
+  maxDecisionMs?: { p1: number; p2: number };
   decisionMs: { p1: number; p2: number };
   decisions: { p1: number; p2: number };
   handChoices: number;

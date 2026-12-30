@@ -167,7 +167,7 @@ class DeckService {
   async getRandomAIDeckId(): Promise<string | null> {
     const query = `
       SELECT deck_id FROM "decks"
-      WHERE user_id = $1;
+      WHERE user_id = $1 AND NOT saga_only;
     `;
     const { rows } = await db.query(query, [AI_PLAYER_ID]);
     if (rows.length === 0) {
@@ -231,7 +231,7 @@ class DeckService {
         JOIN card_variants cv ON uoc.card_variant_id = cv.card_variant_id
         JOIN characters ch ON cv.character_id = ch.character_id
         LEFT JOIN user_card_power_ups pup ON uoc.user_card_instance_id = pup.user_card_instance_id
-        WHERE d.user_id = $1
+        WHERE d.user_id = $1 AND NOT d.saga_only
         GROUP BY dc.deck_id
         HAVING COUNT(dc.deck_card_id) > 0
       )
@@ -263,12 +263,12 @@ class DeckService {
    * Validates that a specified AI deck exists and belongs to the AI player.
    * Throws DeckNotFoundError if validation fails.
    */
-  async validateAIDeck(deckId: string): Promise<Deck> {
+  async validateAIDeck(deckId: string, allowSaga = false): Promise<Deck> {
     const query = `
       SELECT * FROM "decks"
-      WHERE deck_id = $1 AND user_id = $2;
+      WHERE deck_id = $1 AND user_id = $2 AND ($3 OR NOT saga_only);
     `;
-    const { rows } = await db.query(query, [deckId, AI_PLAYER_ID]);
+    const { rows } = await db.query(query, [deckId, AI_PLAYER_ID, allowSaga]);
     if (rows.length === 0) {
       throw new DeckNotFoundError(`Specified AI deck ${deckId} not found.`);
     }

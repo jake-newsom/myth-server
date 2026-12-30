@@ -1,3 +1,4 @@
+import { prepareSearchState } from "./ai.prepare";
 import os from "os";
 import path from "path";
 import { Worker } from "worker_threads";
@@ -16,6 +17,7 @@ type AIMove = {
   action_type: string;
   user_card_instance_id: string;
   position: BoardPosition;
+  targetPosition?: BoardPosition;
 } | null;
 
 /** Generous: search budget is ~1s; this only catches a wedged worker. */
@@ -133,11 +135,12 @@ async function withFallback<T>(
 }
 
 export const aiWorkerPool = {
-  makeAIMove(
+  async makeAIMove(
     state: GameState,
     difficulty?: string,
     forPlayerId?: string
   ): Promise<AIMove> {
+    state = await prepareSearchState(state);
     return withFallback(
       "move",
       () =>
@@ -151,7 +154,8 @@ export const aiWorkerPool = {
     );
   },
 
-  chooseHandTargets(state: GameState): Promise<string[]> {
+  async chooseHandTargets(state: GameState): Promise<string[]> {
+    state = await prepareSearchState(state);
     return withFallback(
       "handTargets",
       () => leastLoaded().request<string[]>({ kind: "handTargets", state }),

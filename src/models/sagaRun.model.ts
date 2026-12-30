@@ -45,7 +45,7 @@ const SagaRunModel = {
     playerId: string,
     options?: { seasonId?: string; status?: SagaRunStatus }
   ): Promise<SagaRun[]> {
-    const conditions = ["player_id = $1"];
+    const conditions = ["player_id = $1", "season_id IN (SELECT season_id FROM saga_seasons WHERE published)"];
     const values: unknown[] = [playerId];
     let paramIndex = 2;
 

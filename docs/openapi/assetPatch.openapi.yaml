@@ -84,11 +84,30 @@ components:
         - id
         - version
         - type
-        - url
         - checksum
         - size
         - description
       properties:
+        required:
+          type: boolean
+          default: true
+        dependencies:
+          type: array
+          items: { type: string }
+          description: IDs of earlier patches in this manifest.
+        fileCount:
+          type: integer
+          description: Number of installable files excluding ZIP metadata.
+        uncompressedSize:
+          type: integer
+          description: Total installed bytes.
+        inventoryUrl:
+          type: string
+          format: uri
+          description: JSON with the archive checksum and an array of files with path, size and sha256.
+        delete:
+          type: array
+          items: { type: string }
         id:
           type: string
           description: >
@@ -125,7 +144,7 @@ components:
             SHA-256 hash of the ZIP file, prefixed with `sha256:`. The client
             verifies this before unpacking.
             Generate with: `sha256sum <file>.zip`
-          pattern: "^sha256:[0-9a-f]{64}$"
+          pattern: "^(sha256:[0-9a-f]{64})?$"
           example: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         size:
           type: integer

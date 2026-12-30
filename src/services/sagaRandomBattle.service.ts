@@ -21,7 +21,7 @@ import SagaDeckModel from "../models/sagaDeck.model";
 import DeckService from "./deck.service";
 import SagaService from "./saga.service";
 import SagaCurrencyService, {
-  SAGA_CURRENCY_REWARDS,
+  sagaRewards,
 } from "./sagaCurrency.service";
 import { clientSupportsMulligan } from "../utils/clientVersion";
 import type { SagaRandomBattleStartResult } from "../types/sagaLifecycle.types";
@@ -83,9 +83,10 @@ const SagaRandomBattleService = {
     const run = await SagaRunModel.findById(game.saga_run_id);
     if (!run) return null;
 
+    const rewards = await sagaRewards(run.season_id);
     const currencyDelta = won
-      ? SAGA_CURRENCY_REWARDS.random_win
-      : SAGA_CURRENCY_REWARDS.loss;
+      ? rewards.random_win
+      : rewards.loss;
 
     const balance = await SagaCurrencyService.award(
       userId,

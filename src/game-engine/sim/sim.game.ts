@@ -9,6 +9,7 @@ import {
   applyPlayerMulligan,
   finalizeMulliganIfReady,
 } from "../game.mulligan";
+import { withSimulationSeed } from "../simulation.rng";
 import { simulationContext } from "../simulation.context";
 import { DeckSnapshot, SimAgent, SimGameResult } from "./sim.types";
 
@@ -130,11 +131,14 @@ export interface PlaySimGameOptions {
   onState?: (state: GameState) => void;
   /** Called after each card placement with the engine's full event list. */
   onMove?: (move: {
+    decisionMs: number;
+    decisionSeed: number;
     before: GameState;
     after: GameState;
     playerId: string;
     cardId: string;
     position: { x: number; y: number };
+    targetPosition?: { x: number; y: number };
     events: unknown[];
   }) => void;
 }
@@ -164,6 +168,7 @@ export async function playSimGame(
     durationMs: 0,
     decisionMs: { p1: 0, p2: 0 },
     decisions: { p1: 0, p2: 0 },
+    maxDecisionMs: { p1: 0, p2: 0 },
     handChoices: 0,
   };
 
@@ -171,11 +176,19 @@ export async function playSimGame(
   const agentOf = (playerId: string) =>
     playerId === SIM_P1 ? opts.p1 : opts.p2;
 
+  let decisionSeed = 0;
+  let decisionMs = 0;
   const timed = async <T>(playerId: string, fn: () => Promise<T>) => {
     const t0 = Date.now();
-    const value = await fn();
+    // Keep hypothetical searches from consuming the real game's random draws.
+    decisionSeed = opts.seed * 101 + result.turns * 13 +
+      result.decisions.p1 + result.decisions.p2;
+    const value = await withSimulationSeed(decisionSeed, fn);
     const seat = seatOf(playerId);
-    result.decisionMs[seat] += Date.now() - t0;
+    const elapsed = Date.now() - t0;
+    decisionMs = elapsed;
+    result.decisionMs[seat] += elapsed;
+    result.maxDecisionMs![seat] = Math.max(result.maxDecisionMs![seat], elapsed);
     result.decisions[seat] += 1;
     return value;
   };
@@ -216,15 +229,19 @@ export async function playSimGame(
               state,
               playerId,
               move.cardId,
-              move.position
+              move.position,
+              move.targetPosition
             );
             state = placed.state;
             opts.onMove?.({
+              decisionMs,
+              decisionSeed,
               before,
               after: state,
               playerId,
               cardId: move.cardId,
               position: move.position,
+              targetPosition: move.targetPosition,
               events: placed.events,
             });
 

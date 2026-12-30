@@ -1,3 +1,5 @@
+import { chooseAIMulligan } from "./game.mulligan";
+import { prepareSearchState } from "./ai.prepare";
 import * as fs from "fs";
 import * as path from "path";
 import { BoardPosition, GameState } from "../types/game.types";
@@ -6,7 +8,8 @@ import logger from "../utils/logger";
 import { simulationContext } from "./simulation.context";
 import { StateEncoder } from "./sim/sim.encoder";
 import { ValueNet } from "./sim/sim.valueNet";
-import { SearchAgent } from "./sim/sim.searchAgent";
+import { AdaptiveSearchAgent } from "./sim/sim.adaptiveSearch";
+import { SearchAgent, ValueNetAgent } from "./sim/sim.searchAgent";
 
 /**
  * The live entry point for the learned-value search AI (see
@@ -22,12 +25,12 @@ import { SearchAgent } from "./sim/sim.searchAgent";
  */
 const MODEL_DIR = path.join(__dirname, "../../content/ai");
 
-let agent: SearchAgent | null = null;
+let agent: ValueNetAgent | null = null;
 let encoder: StateEncoder | null = null;
 let loadFailed = false;
 const reportedUnknown = new Set<string>();
 
-function getAgent(): SearchAgent | null {
+function getAgent(): ValueNetAgent | null {
   if (agent || loadFailed) return agent;
   try {
     const cfg = AI_CONFIG.NEURAL;
@@ -37,16 +40,30 @@ function getAgent(): SearchAgent | null {
     // Throws if the model was trained for a different encoder version.
     const net = ValueNet.load(path.join(MODEL_DIR, cfg.MODEL_FILE));
     encoder = new StateEncoder(vocab);
-    agent = new SearchAgent(
-      `neural:${cfg.MODEL_FILE}`,
-      net,
-      encoder,
-      cfg.BREADTH,
-      cfg.SAMPLES,
-      "rule",
-      { timeBudgetMs: cfg.TIME_BUDGET_MS, strength: cfg.STRENGTH }
-    );
-    logger.info("Neural AI loaded", { model: cfg.MODEL_FILE });
+    const name = `neural:${cfg.MODEL_FILE}`;
+    const enabled = new Set(cfg.SEARCH_FEATURES);
+    agent = cfg.ADAPTIVE_SEARCH
+      ? new AdaptiveSearchAgent(name, net, encoder, cfg.TIME_BUDGET_MS, cfg.STRENGTH, {
+          shotPair: enabled.has("shotPair"),
+          finalShot: enabled.has("finalShot"),
+          stableFinal: enabled.has("stableFinal"),
+          replies: enabled.has("replies"),
+          disruption: enabled.has("disruption"),
+          targets: enabled.has("targets"),
+          tactics: enabled.has("tactics"),
+          efficient: enabled.has("efficient"),
+          abilities: enabled.has("abilities"),
+          memory: enabled.has("memory"),
+          opening: enabled.has("hybrid") ? "hybrid" : enabled.has("net") ? "net" : "rule",
+        })
+      : new SearchAgent(name, net, encoder, cfg.BREADTH, cfg.SAMPLES, "rule", {
+          timeBudgetMs: cfg.TIME_BUDGET_MS,
+          strength: cfg.STRENGTH,
+        });
+    logger.info("Neural AI loaded", {
+      model: cfg.MODEL_FILE,
+      adaptive: cfg.ADAPTIVE_SEARCH,
+    });
   } catch (error) {
     loadFailed = true;
     logger.error(
@@ -70,7 +87,7 @@ function reportUnknownCards() {
   }
 }
 
-async function run<T>(what: string, fn: (a: SearchAgent) => Promise<T>) {
+async function run<T>(what: string, fn: (a: ValueNetAgent) => Promise<T>) {
   const a = getAgent();
   if (!a) return null;
   try {
@@ -87,13 +104,27 @@ async function run<T>(what: string, fn: (a: SearchAgent) => Promise<T>) {
   }
 }
 
+export async function chooseOpening(state: GameState, playerId: string): Promise<string[]> {
+  const cfg = AI_CONFIG.NEURAL;
+  if (cfg.ADAPTIVE_SEARCH && cfg.SEARCH_FEATURES.some(x => x === "net" || x === "hybrid")) {
+    const prepared = await prepareSearchState(state);
+    const complete = [prepared.player1, prepared.player2].every(p =>
+      [...p.hand, ...p.deck].every(id => prepared.hydrated_card_data_cache?.[id]));
+    if (complete) {
+      const swap = await run("mulligan", a => a.chooseMulligan(prepared, playerId));
+      if (swap) return swap;
+    }
+  }
+  return chooseAIMulligan(state,playerId);
+}
+
 export async function chooseNeuralMove(
   state: GameState,
   playerId: string
-): Promise<{ user_card_instance_id: string; position: BoardPosition } | null> {
+): Promise<{ user_card_instance_id: string; position: BoardPosition; targetPosition?: BoardPosition } | null> {
   const move = await run("move", (a) => a.chooseMove(state, playerId));
   return move
-    ? { user_card_instance_id: move.cardId, position: move.position }
+    ? { user_card_instance_id: move.cardId, position: move.position, targetPosition: move.targetPosition }
     : null;
 }
 

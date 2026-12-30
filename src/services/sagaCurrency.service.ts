@@ -1,3 +1,4 @@
+import SagaSeasonModel from "../models/sagaSeason.model";
 import SagaPlayerSeasonModel from "../models/sagaPlayerSeason.model";
 import SagaRunModel from "../models/sagaRun.model";
 import UserModel from "../models/user.model";
@@ -19,6 +20,18 @@ export const SAGA_CURRENCY_REWARDS = {
   floor_2_clear: 12,
   full_run_clear: 35,
 } as const;
+
+export async function sagaRewards(seasonId: string) {
+  const season = await SagaSeasonModel.findById(seasonId);
+  const overrides = season?.seasonal_mechanic.rewards as Record<string, number> | undefined;
+  const result: Record<keyof typeof SAGA_CURRENCY_REWARDS, number> = { ...SAGA_CURRENCY_REWARDS };
+  for (const key of Object.keys(result) as Array<keyof typeof result>) {
+    const value = overrides?.[key];
+    if (value != null && Number.isSafeInteger(value) && value >= 0 && value <= 1000)
+      result[key] = value;
+  }
+  return result;
+}
 
 const SagaCurrencyService = {
   async getBalance(playerId: string, _seasonId?: string): Promise<number> {
@@ -88,11 +101,12 @@ const SagaCurrencyService = {
     floor: number,
     runId?: string
   ): Promise<number> {
+    const rewards = await sagaRewards(seasonId);
     const bonus =
       floor === 1
-        ? SAGA_CURRENCY_REWARDS.floor_1_clear
+        ? rewards.floor_1_clear
         : floor === 2
-          ? SAGA_CURRENCY_REWARDS.floor_2_clear
+          ? rewards.floor_2_clear
           : 0;
     if (!bonus) return 0;
 
@@ -113,6 +127,7 @@ const SagaCurrencyService = {
   ): Promise<number> {
     const row = await SagaPlayerSeasonModel.getOrCreate(playerId, seasonId);
     if (row.full_run_bonus_claimed) return 0;
+    const rewards = await sagaRewards(seasonId);
 
     await SagaPlayerSeasonModel.update(playerId, seasonId, {
       full_run_bonus_claimed: true,
@@ -120,10 +135,10 @@ const SagaCurrencyService = {
     await this.award(
       playerId,
       seasonId,
-      SAGA_CURRENCY_REWARDS.full_run_clear,
+      rewards.full_run_clear,
       runId
     );
-    return SAGA_CURRENCY_REWARDS.full_run_clear;
+    return rewards.full_run_clear;
   },
 };
 

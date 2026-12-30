@@ -11,6 +11,7 @@
  * it surfaces as an error (and is counted in the DB-access audit) instead of
  * silently querying.
  */
+import { serialize } from "v8";
 import * as fs from "fs";
 import * as path from "path";
 
@@ -30,6 +31,7 @@ db.query = async (text: string) => {
   throw new Error("DB access during headless sim");
 };
 
+import { selectScreenDeal } from "../sim.screen";
 import { DeckPool, SimGameResult } from "../sim.types";
 import { createAgent } from "../sim.agents";
 import { createDeckPicker, playSimGame } from "../sim.game";
@@ -41,6 +43,8 @@ async function main() {
   const pairs = Math.max(1, Math.ceil(parseInt(opt("games", "100"), 10) / 2));
   const baseSeed = parseInt(opt("seed", "1"), 10);
   const poolPath = path.resolve(opt("pool", ".ai-sim/deck-pool.json"));
+  const replayDir = opt("replay-dir", "");
+  if (replayDir) fs.mkdirSync(replayDir, { recursive: true });
   const outPath = opt("out", "");
 
   const pool: DeckPool = JSON.parse(fs.readFileSync(poolPath, "utf8"));
@@ -53,7 +57,29 @@ async function main() {
     baseSeed,
     parseFloat(opt("player-share", "0.5"))
   );
-  const mirror = args.includes("--mirror");
+  // Fixed, disjoint strategy screening and validation pools. Each pair
+  // plays identical decks, with a different composition for each pair.
+  const stage = opt("balanced", "");
+  const unique = new Map(pool.decks.filter(d=>d.source==="player").map(d=>[
+    JSON.stringify(d.cards.map(c=>c.base_card_data.name).sort()),d
+  ]));
+  const varied = [...unique.values()];
+  let rng=9173;
+  for(let i=varied.length-1;i>0;i--){
+    rng=(Math.imul(1664525,rng)+1013904223)>>>0;
+    const j=rng%(i+1);
+    [varied[i],varied[j]]=[varied[j],varied[i]];
+  }
+  const skip=Number(opt("skip-pairs","0"));
+  if(!Number.isInteger(skip)||skip<0||(skip && stage!=="validate"))throw Error("Only validation supports a nonnegative pair offset");
+  const offset = stage==="validate"?6+skip:0;
+  if(stage && (!["screen","validate"].includes(stage) ||
+    pairs+skip>(offset?34:6) || varied.length<offset+pairs))
+    throw new Error("Use --balanced screen (up to 6 pairs) or validate (up to 34 distinct held-out pairs)");
+  const close = args.includes("--close-draws");
+  if (close && stage !== "screen") throw Error("--close-draws is screening only");
+  const ratings = close ? JSON.parse(fs.readFileSync("content/ai/draft-card-values.json", "utf8")) : null;
+  const mirror = !!stage || args.includes("--mirror");
   const results: SimGameResult[] = [];
   const started = Date.now();
 
@@ -66,19 +92,29 @@ async function main() {
   const bMs = { total: 0, n: 0 };
 
   for (let i = 0; i < pairs; i++) {
-    const seed = baseSeed * 100_003 + i;
-    const d1 = pickDeck();
+    const d1 = stage ? varied[offset+i] : pickDeck();
+    const deal = ratings ? selectScreenDeal(d1, baseSeed, i, ratings) : null;
+    const seed = deal?.seed ?? baseSeed * 100_003 + i;
+    if (deal) console.log("Screen draw", i, deal);
     // --mirror: both seats share a deck, so the result measures play only.
     const d2 = mirror ? d1 : pickDeck();
 
     for (const aIsP1 of [true, false]) {
+      const replay: unknown[] = [];
       const r = await playSimGame({
         p1: aIsP1 ? a : b,
         p2: aIsP1 ? b : a,
         p1Deck: d1,
         p2Deck: d2,
         seed,
+        onMove: replayDir ? ({before,cardId,position,targetPosition,decisionMs,decisionSeed}) => {
+          replay.push({before,cardId,position,targetPosition,decisionMs,decisionSeed});
+        } : undefined,
       });
+      if (replayDir) {
+        const file = path.join(replayDir, seed + (aIsP1 ? "-a1.bin" : "-a2.bin"));
+        fs.writeFileSync(file, serialize(replay), {mode: 0o600});
+      }
       results.push(r);
 
       const aSeat = aIsP1 ? "p1" : "p2";
@@ -108,6 +144,15 @@ async function main() {
   const rate = scored ? aPoints / scored : 0;
   // Normal-approx 95% CI on the score rate.
   const ci = scored ? 1.96 * Math.sqrt((rate * (1 - rate)) / scored) : 0;
+  if(stage && errors.length===0 && pairs>1){
+    const scores:number[]=[];
+    for(let j=0;j<results.length;j+=2){
+      const points=(r:SimGameResult,seat:string)=>r.outcome==="draw"?0.5:Number(r.outcome===seat);
+      scores.push((points(results[j],"p1")+points(results[j+1],"p2"))/2);
+    }
+    const se=Math.sqrt(scores.reduce((v,x)=>v+(x-rate)**2,0)/(pairs*(pairs-1)));
+    console.log("Balanced",stage,"pairs",pairs,"approximate paired 95% lower endpoint",rate-1.96*se);
+  }
   const secs = (Date.now() - started) / 1000;
 
   console.log(`\n=== ${aName} vs ${bName} — ${results.length} games, ${pool.decks.length} decks (${pool.source_db}) ===`);

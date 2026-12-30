@@ -1,3 +1,4 @@
+import { chooseOpening } from "../game-engine/ai.neural";
 import fs from "fs";
 import path from "path";
 import db from "../config/db.config";
@@ -16,7 +17,6 @@ import { BaseGameEvent, sumAnimationDelay } from "../game-engine/game-events";
 import { buildDraftGameState } from "./draftBattle.service";
 import {
   applyPlayerMulligan,
-  chooseAIMulligan,
 } from "../game-engine/game.mulligan";
 import { spendEmberForGame } from "./ember.service";
 import {
@@ -274,7 +274,7 @@ export async function buildBotGameState(
 
   gameState.ranked_bot = true;
 
-  const aiReplaced = chooseAIMulligan(gameState, BOT_USER_ID);
+  const aiReplaced = (await chooseOpening(gameState, BOT_USER_ID));
   return applyPlayerMulligan(gameState, BOT_USER_ID, aiReplaced).state;
 }
 

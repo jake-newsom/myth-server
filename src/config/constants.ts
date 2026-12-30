@@ -194,11 +194,15 @@ export const AI_CONFIG = {
   NEURAL: {
     MODEL_FILE: "value-v8.json",
     VOCAB_FILE: "vocab.json",
-    // Moves shortlisted by one-ply value, then searched against the reply.
+    // Set AI_ADAPTIVE_SEARCH=false to revert to the v8 search.
+    ADAPTIVE_SEARCH: process.env.AI_ADAPTIVE_SEARCH !== "false",
+    // Comma-separated independent trials. An empty list keeps v8.5.
+    SEARCH_FEATURES: (process.env.AI_SEARCH_FEATURES ?? "stableFinal,finalShot,shotPair,disruption").split(",").map(s => s.trim()),
+    // Fixed breadth and sample count for v8 only.
     BREADTH: 4,
     // Sampled opponent hands per shortlisted move.
     SAMPLES: 3,
-    // Typical search is ~150ms; past this, unsearched candidates are skipped.
+    // Soft decision budget. Always finish the initial one-ply ranking.
     TIME_BUDGET_MS: 1000,
     // 0..1 — chance of playing the best searched move (else a random
     // shortlisted one). Lower to soften the AI.

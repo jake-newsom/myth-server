@@ -120,3 +120,18 @@ describe("sagaMapGeneration", () => {
     assert.equal(fixed.enemy_deck_id, "deck_boss");
   });
 });
+
+describe("sagaMapGeneration season floor names", () => {
+  it("uses theme.floors overrides and falls back per field", () => {
+    const map = generateSagaNodeMap({}, {
+      floors: { 1: { theme: "The Burning Shore", boss_name: "Pele Awakens" }, 2: { theme: "The Open Ocean" } },
+    });
+    assert.equal(map.floors[0].theme, "The Burning Shore");
+    assert.equal(map.floors[0].boss_name, "Pele Awakens");
+    const boss = map.floors[0].rows[6].nodes[0];
+    assert.equal(boss.boss_name, "Pele Awakens");
+    assert.equal(map.floors[1].theme, "The Open Ocean");
+    assert.equal(map.floors[1].boss_name, "Jormungandr Rises");
+    assert.equal(map.floors[2].theme, "Asgard Burns");
+  });
+});

@@ -103,7 +103,7 @@ function prepareStoredMap(
   }
   const connected = reconcileMapConnections(nodeMap);
   const withBossDecks = reconcileBossDeckIds(connected, enemyDecks);
-  return reconcileBattleRowDifficulties(withBossDecks);
+  return withBossDecks.authored ? withBossDecks : reconcileBattleRowDifficulties(withBossDecks);
 }
 
 async function loadPreparedMap(
@@ -168,7 +168,8 @@ const SagaMapService = {
 
     const season = await SagaSeasonModel.findById(run.season_id);
     const map = generateSagaNodeMap(
-      (season?.enemy_decks as Record<string, unknown>) ?? {}
+      (season?.enemy_decks as Record<string, unknown>) ?? {},
+      (season?.theme as Record<string, unknown>) ?? {}
     );
 
     await SagaRunModel.update(runId, { node_map: map as unknown as Record<string, unknown> });
@@ -314,7 +315,8 @@ const SagaMapService = {
   ): Promise<SagaNodeMapData> {
     const season = await SagaSeasonModel.findById(seasonId);
     const map = generateSagaNodeMap(
-      (season?.enemy_decks as Record<string, unknown>) ?? {}
+      (season?.enemy_decks as Record<string, unknown>) ?? {},
+      (season?.theme as Record<string, unknown>) ?? {}
     );
     await SagaRunModel.update(runId, {
       node_map: map as unknown as Record<string, unknown>,

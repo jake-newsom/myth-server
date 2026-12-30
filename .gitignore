@@ -6,7 +6,9 @@ dist/
 *.log 
 graphify-out/
 docs/
-scripts/
+scripts/*
+!scripts/seed-namazu-saga.js
+!scripts/seed-te-parata-saga.js
 */.DS_Store
 .ai-sim/
 *.DS_Store

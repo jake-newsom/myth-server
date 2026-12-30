@@ -37,12 +37,12 @@ export function legalMoves(state: GameState, playerId: string): SimMove[] {
 export class ValueNetAgent implements SimAgent {
   constructor(
     readonly name: string,
-    private readonly net: ValueNet,
-    private readonly encoder: StateEncoder,
+    protected readonly net: ValueNet,
+    protected readonly encoder: StateEncoder,
     /** Random-move rate for self-play data generation; 0 when evaluating. */
     private readonly epsilon = 0,
     /** "net" scores mulligan options with the model; "rule" = production heuristic. */
-    private readonly mulligan: "net" | "rule" = "net"
+    private readonly mulligan: "net" | "rule" | "hybrid" = "net"
   ) {}
 
   /** Net value for playerId, or the exact result if the game has ended. */
@@ -66,7 +66,8 @@ export class ValueNetAgent implements SimAgent {
         state,
         playerId,
         move.cardId,
-        move.position
+        move.position,
+        move.targetPosition
       );
       if (next.pending_choice) {
         next = bestTargets
@@ -94,11 +95,16 @@ export class ValueNetAgent implements SimAgent {
     const player = state[key];
     let best: string[] = [];
     let bestValue = -Infinity;
+    const rule = chooseAIMulligan(state, playerId);
+    const draws = Array.from({ length: MULLIGAN_SAMPLES }, () => shuffled([...player.deck].sort()));
     for (const replaced of mulliganOptions(player.hand)) {
+      if (replaced.length > player.deck.length) continue;
+      // Hybrid lets the model veto individual swaps suggested by the rule.
+      if (this.mulligan === "hybrid" && replaced.some(id => !rule.includes(id))) continue;
       const samples = replaced.length ? MULLIGAN_SAMPLES : 1;
       let total = 0;
       for (let s = 0; s < samples; s++) {
-        const deck = shuffled([...player.deck]);
+        const deck = [...draws[s]];
         const kept = player.hand.filter((id) => !replaced.includes(id));
         const drawn = deck.splice(0, replaced.length);
         const world: GameState = {

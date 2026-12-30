@@ -57,6 +57,7 @@ export interface SagaMapProgress {
 }
 
 export interface SagaNodeMapData {
+  authored?: boolean;
   version: 1;
   floors: SagaFloorMap[];
   progress: SagaMapProgress;

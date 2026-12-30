@@ -1,3 +1,4 @@
+import CardBackModel from "../models/cardBack.model";
 import UserModel from "../models/user.model";
 import SagaSeasonModel from "../models/sagaSeason.model";
 import SagaPlayerSeasonModel from "../models/sagaPlayerSeason.model";
@@ -119,9 +120,8 @@ interface ShopPreviewCard {
 
 const SagaShopService = {
   async getShopView(playerId: string, seasonId?: string): Promise<SagaShopView> {
-    const season = seasonId
-      ? await SagaSeasonModel.findById(seasonId)
-      : await SagaSeasonModel.findActive();
+    const season = await SagaSeasonModel.findActive();
+    if (seasonId && seasonId !== season?.season_id) throw httpError(409, "This shop is closed");
     if (!season) throw httpError(404, "No active saga season");
 
     const progress = await SagaPlayerSeasonModel.getOrCreate(
@@ -333,11 +333,31 @@ const SagaShopService = {
       if (userRows.length === 0) throw httpError(404, "Player not found");
       const echoes: number = userRows[0].echoes;
 
-      // Re-read purchased list inside the lock.
-      const progress = await SagaPlayerSeasonModel.getOrCreate(playerId, seasonId);
-      if (progress.purchased_item_ids.includes(itemId)) {
-        await client.query("ROLLBACK");
-        throw httpError(400, "You already own this item");
+      // The view created the progress row. Re-read it under the same transaction.
+      const progress = (await client.query(
+        "SELECT purchased_item_ids FROM saga_player_seasons WHERE player_id=$1 AND season_id=$2 FOR UPDATE",
+        [playerId, seasonId]
+      )).rows[0];
+      if (!progress) throw httpError(409, "Refresh the shop");
+      const prior: string[] = progress.purchased_item_ids;
+      const count = prior.filter(id => id === itemId).length;
+      if (count >= (item.max_quantity ?? (item.type === "pack" ? Infinity : 1)))
+        throw httpError(400, "Purchase limit reached");
+      if (item.type !== "pack" && item.owned) throw httpError(400, "You already own this item");
+      if (!Number.isSafeInteger(item.cost) || item.cost < 0) throw httpError(400, "Invalid price");
+      if (item.type === "card_back") {
+        const key = item.metadata?.card_back_code_key ?? item.id;
+        const back = (await client.query("SELECT back_id FROM card_backs WHERE code_key=$1 AND is_active", [key])).rows[0];
+        if (!back || !await CardBackModel.grantToUser(playerId, back.back_id, client))
+          throw httpError(409, "Card back unavailable or already owned");
+      }
+      if (item.type === "card_border" || item.type === "seasonal_card" || item.type === "art_variant") {
+        const border = item.type === "card_border";
+        const owned = await client.query(border
+          ? "SELECT 1 FROM user_owned_borders WHERE user_id=$1 AND border_id=$2"
+          : "SELECT 1 FROM user_owned_cards WHERE user_id=$1 AND card_variant_id=$2",
+          [playerId, border ? item.metadata?.border_id : item.metadata?.card_variant_id]);
+        if (owned.rowCount) throw httpError(400, "You already own this item");
       }
 
       if (echoes < item.cost) {
@@ -396,17 +416,6 @@ const SagaShopService = {
       throw error;
     } finally {
       client.release();
-    }
-
-    // card_back grant doesn't support a client; runs post-commit.
-    // Failure here doesn't roll back the spend — acceptable since the item is
-    // already recorded as purchased and support can re-grant manually.
-    if (item.type === "card_back") {
-      const codeKey =
-        typeof item.metadata?.card_back_code_key === "string"
-          ? item.metadata.card_back_code_key
-          : item.id;
-      await CardBackService.grantCardBackByCodeKey(playerId, codeKey);
     }
 
     if (activeRunId) {

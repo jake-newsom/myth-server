@@ -30,6 +30,9 @@ export function sanitizeGameStateForPlayer(
     )
   );
 
+  delete sanitizedState.player1.revealed_hand_ids;
+  delete sanitizedState.player2.revealed_hand_ids;
+
   const isPlayer1 = sanitizedState.player1.user_id === viewerId;
   const isPlayer2 = sanitizedState.player2.user_id === viewerId;
 

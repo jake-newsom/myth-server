@@ -1,3 +1,4 @@
+import {randomFloat} from "../game-engine/simulation.rng";
 import {
   SAGA_FLOOR_DEFINITIONS,
   SAGA_ROW_LAYOUT,
@@ -13,7 +14,7 @@ import {
 function shuffle<T>(items: T[]): T[] {
   const copy = [...items];
   for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(randomFloat() * (i + 1));
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
@@ -77,6 +78,7 @@ export function buildNextNodeIds(
 
 /** Recompute next_node_ids from layout (fixes persisted maps with stale edges). */
 export function reconcileMapConnections(map: SagaNodeMapData): SagaNodeMapData {
+  if (map.authored) return map;
   const floors = map.floors.map((floor) => ({
     ...floor,
     rows: floor.rows.map((row) => ({
@@ -161,7 +163,7 @@ function pickRewardNodeIds(floor: number): Set<string> {
 }
 
 function rollBattleDifficulty(easyRatio: number): SagaBattleDifficulty {
-  return Math.random() < easyRatio ? "easy" : "hard";
+  return randomFloat() < easyRatio ? "easy" : "hard";
 }
 
 /** Each row with battles must include at least one standard (easy) battle. */
@@ -250,11 +252,30 @@ function assignEnemyDecks(
   }
 }
 
+/**
+ * Per-season floor names from saga_seasons.theme.floors[floor] =
+ * { theme, boss_name }. Falls back to the global (Ragnarok) definitions.
+ */
+function resolveFloorDefinition(floor: number, seasonTheme: Record<string, unknown>) {
+  const base = SAGA_FLOOR_DEFINITIONS[floor - 1];
+  if (!base) return undefined;
+  const floors = seasonTheme.floors as Record<string, unknown> | undefined;
+  const override = (floors?.[`${floor}`] ?? {}) as Record<string, unknown>;
+  const text = (v: unknown, fallback: string) =>
+    typeof v === "string" && v.trim() ? v : fallback;
+  return {
+    ...base,
+    theme: text(override.theme, base.theme),
+    boss_name: text(override.boss_name, base.boss_name),
+  };
+}
+
 export function generateFloorMap(
   floor: number,
-  enemyDecks: Record<string, unknown>
+  enemyDecks: Record<string, unknown>,
+  seasonTheme: Record<string, unknown> = {}
 ): SagaFloorMap {
-  const def = SAGA_FLOOR_DEFINITIONS[floor - 1];
+  const def = resolveFloorDefinition(floor, seasonTheme);
   if (!def) {
     throw new Error(`Invalid saga floor: ${floor}`);
   }
@@ -311,6 +332,41 @@ export function generateFloorMap(
     bossNode.enemy_deck_id = bossDeckId;
   }
 
+  // Authored templates refer to slots in the floor pool, never database UUIDs.
+  const template = (seasonTheme.templates as Record<string, Array<{
+    id: string; type: SagaMapNode["type"]; next: string[];
+    difficulty?: SagaBattleDifficulty; slot?: number;
+  }>> | undefined)?.[floor];
+  if (template) {
+    if (template.length !== nodes.length || template.filter(n => n.type === "card_reward").length !== 2)
+      throw new Error("Each floor needs 16 nodes and two rewards");
+    const reachable = new Set(nodes.filter(n => n.row === 0).map(n => n.id));
+    for (const node of nodes) {
+      const item = template.find(n => n.id === node.id);
+      if (!item || !reachable.has(node.id) || !Array.isArray(item.next)
+        || (node.row === 6 ? item.type !== "boss" || item.next.length
+          : !["battle","card_reward"].includes(item.type) || !item.next.length))
+        throw new Error("Invalid or unreachable node " + node.id);
+      for (const target of item.next) {
+        if (!nodes.some(n => n.id === target && n.row === node.row + 1))
+          throw new Error("Invalid edge at " + node.id);
+        reachable.add(target);
+      }
+      node.next_node_ids = [...new Set(item.next)];
+      node.type = item.type;
+      if (item.type === "battle") {
+        if (!Number.isInteger(item.slot) || !battlePool[item.slot!] ||
+          (item.difficulty !== "easy" && item.difficulty !== "hard"))
+          throw new Error("Invalid deck or difficulty at " + node.id);
+        node.enemy_deck_id = battlePool[item.slot!];
+        node.battle_difficulty = item.difficulty;
+      } else if (item.type === "card_reward") {
+        node.enemy_deck_id = null;
+        delete node.battle_difficulty;
+      }
+    }
+  }
+
   const rows: SagaMapRow[] = SAGA_ROW_LAYOUT.map((_, rowIndex) => ({
     row: rowIndex,
     nodes: nodes.filter((n) => n.row === rowIndex),
@@ -326,11 +382,13 @@ export function generateFloorMap(
 }
 
 export function generateSagaNodeMap(
-  enemyDecks: Record<string, unknown> = {}
+  enemyDecks: Record<string, unknown> = {},
+  seasonTheme: Record<string, unknown> = {}
 ): SagaNodeMapData {
   return {
     version: 1,
-    floors: [1, 2, 3].map((f) => generateFloorMap(f, enemyDecks)),
+    ...(seasonTheme.templates ? { authored: true } : {}),
+    floors: [1, 2, 3].map((f) => generateFloorMap(f, enemyDecks, seasonTheme)),
     progress: {
       completed_node_ids: [],
       cleared_checkpoint_floors: [],

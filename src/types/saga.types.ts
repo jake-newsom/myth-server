@@ -29,6 +29,9 @@ export const SAGA_DRAFT_CONFIG = {
 } as const;
 
 export interface SagaSeason {
+  published?: boolean;
+  min_app_version?: string | null;
+  revision?: string | null;
   season_id: string;
   season_name: string;
   start_date: Date;
@@ -38,6 +41,10 @@ export interface SagaSeason {
   enemy_decks: Record<string, unknown>;
   boss_configs: Record<string, unknown>;
   shop_items: unknown[];
+  /** Non-null => participates in the weekly saga rotation (ordered). */
+  rotation_order: number | null;
+  /** Client presentation hints (map_bg, table_bg, set_id). */
+  theme: Record<string, unknown>;
   created_at: Date;
   updated_at: Date;
 }
@@ -114,6 +121,8 @@ export interface CreateSagaSeasonInput {
   enemy_decks?: Record<string, unknown>;
   boss_configs?: Record<string, unknown>;
   shop_items?: unknown[];
+  rotation_order?: number | null;
+  theme?: Record<string, unknown>;
 }
 
 export interface UpdateSagaSeasonInput {
@@ -125,6 +134,8 @@ export interface UpdateSagaSeasonInput {
   enemy_decks?: Record<string, unknown>;
   boss_configs?: Record<string, unknown>;
   shop_items?: unknown[];
+  rotation_order?: number | null;
+  theme?: Record<string, unknown>;
 }
 
 export interface CreateSagaRunInput {

@@ -1,3 +1,5 @@
+import { battleExtras, prepareBattleResponse } from "../../game-engine/battle-vfx";
+import { chooseOpening } from "../../game-engine/ai.neural";
 import { Request, Response } from "express";
 import { HttpError } from "../errors/httpError";
 import { beginAchievementMove } from "../../game-engine/achievement.events";
@@ -6,7 +8,6 @@ import { aiWorkerPool } from "../../game-engine/ai.worker-pool";
 import {
   applyPlayerMulligan,
   bootstrapSoloMulliganForClient,
-  chooseAIMulligan,
   finalizeMulliganIfReady,
   MAX_MULLIGAN_REPLACEMENTS,
   resolveLegacyMulliganBeforeAction,
@@ -44,7 +45,7 @@ import TowerService from "../../services/tower.service";
 import EventMechanicService from "../../services/eventMechanic.service";
 import { initializeBattleMechanics } from "../../game-engine/battleMechanics";
 import SagaBattleService from "../../services/sagaBattle.service";
-import { BaseGameEvent, pacePowerEvents } from "../../game-engine/game-events";
+import { BaseGameEvent } from "../../game-engine/game-events";
 import { sanitizeGameStateForPlayer } from "../../utils/sanitize";
 import {
   buildTutorialGameState,
@@ -228,7 +229,7 @@ class GameController {
       }
 
       // AI auto-commits its mulligan at game creation (player2 is always AI in solo).
-      const aiReplacedIds = chooseAIMulligan(initialGameState, AI_PLAYER_ID);
+      const aiReplacedIds = (await chooseOpening(initialGameState, AI_PLAYER_ID));
       const aiMulliganResult = applyPlayerMulligan(
         initialGameState,
         AI_PLAYER_ID,
@@ -805,7 +806,7 @@ class GameController {
 
       // Merge/space consecutive power-change floaters so their floating text
       // doesn't flood a tile in one frame (client paces by delayAfterMs).
-      events = pacePowerEvents(events);
+      events = prepareBattleResponse(events);
 
       const response: any = {
         game_id: updatedGameResponse.game_id,
@@ -813,6 +814,12 @@ class GameController {
         game_status: updatedGameResponse.game_status,
         winner_id: updatedGameResponse.winner_id,
         events,
+        ...battleExtras(
+          events,
+          finalGameStateObject,
+          userId,
+          req.query?.vfxVersion === "1"
+        ),
       };
 
       if (sagaCompletion) {
@@ -1062,7 +1069,8 @@ class GameController {
             currentGameState,
             actingPlayerId,
             aiMove.user_card_instance_id,
-            aiMove.position
+            aiMove.position,
+            aiMove.targetPosition
           );
           updatedGameState = placeCardResult.state;
           events.push(...placeCardResult.events);
@@ -1252,7 +1260,7 @@ class GameController {
 
       // Merge/space consecutive power-change floaters so their floating text
       // doesn't flood a tile in one frame (client paces by delayAfterMs).
-      events = pacePowerEvents(events);
+      events = prepareBattleResponse(events);
 
       const response: any = {
         game_id: updatedGameResponse.game_id,
@@ -1260,6 +1268,12 @@ class GameController {
         game_status: updatedGameResponse.game_status,
         winner_id: updatedGameResponse.winner_id,
         events,
+        ...battleExtras(
+          events,
+          finalGameStateObject,
+          userId,
+          req.query?.vfxVersion === "1"
+        ),
       };
 
       if (sagaCompletionAI) {

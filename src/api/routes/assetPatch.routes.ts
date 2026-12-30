@@ -8,7 +8,15 @@ const router = Router();
 const R2_ASSET_ORIGIN =
   process.env.R2_ASSET_ORIGIN?.trim() || "https://assets.cardsofmyth.com";
 
-export interface AssetPatch {
+interface PatchMetadata {
+  required?: boolean;
+  dependencies?: string[];
+  fileCount?: number;
+  uncompressedSize?: number;
+}
+
+export interface AssetPatch extends PatchMetadata {
+  inventoryKey?: string;
   id: string;
   version: number;
   type: "audio" | "graphics" | "mixed";
@@ -33,7 +41,8 @@ export interface AssetPatch {
   maxAppVersion?: string | null;
 }
 
-export interface AssetPatchManifestEntry {
+export interface AssetPatchManifestEntry extends PatchMetadata {
+  inventoryUrl?: string;
   id: string;
   version: number;
   type: "audio" | "graphics" | "mixed";
@@ -75,7 +84,9 @@ const PATCHES: AssetPatch[] = [
     type: "mixed",
     r2Key: "patches/baseline-1.1.zip",
     checksum: "sha256:b971b08964c4b8b3feed578bf3ed48adf8ef5546dcac507a9a6b99af99c069c7",
-    size: 101_547_232,
+    size: 101547232,
+    fileCount: 1124,
+    uncompressedSize: 102434498,
     description: "main game assets",
   },
 
@@ -131,7 +142,9 @@ const PATCHES: AssetPatch[] = [
     r2Key: "patches/card-patch-may-2026.zip",
     checksum:
       "sha256:dd787aed2f6fe5b4cba4c0377896bcb3738d3b46b2d70972d416ac7ad04e0508",
-    size: 0,
+    size: 1622205,
+    fileCount: 19,
+    uncompressedSize: 1618804,
     description: "cards update",
     maxAppVersion: "1.0.11",
   },
@@ -142,7 +155,9 @@ const PATCHES: AssetPatch[] = [
     r2Key: "patches/ragnarok-saga-1.1.zip",
     checksum:
       "sha256:cc4ed5b36cee8c46984752e5090b80af7e213e5eff45ed05cc2f3144d4ceb4e9",
-    size: 88257900,
+    size: 882579,
+    fileCount: 12,
+    uncompressedSize: 880956,
     description: "graphics for ragnarok saga",
     maxAppVersion: "1.0.11",
   },
@@ -187,6 +202,8 @@ const PATCHES: AssetPatch[] = [
     checksum:
       "sha256:e95a376b32a3dcd74bbe5dd7e7152c28be1c7a1446815f470e2abaf0b0787cf8",
     size: 2469674,
+    fileCount: 263,
+    uncompressedSize: 2511344,
     description: "holo masks alpha",
   },
   {
@@ -197,6 +214,8 @@ const PATCHES: AssetPatch[] = [
     checksum:
       "sha256:12256f2144b395e22d440bb0882784a9e070f94f42c9082de9cd36a5210d8b52",
     size: 5191310,
+    fileCount: 12,
+    uncompressedSize: 5205440,
     description: "vfx updates",
   },
   {
@@ -207,6 +226,8 @@ const PATCHES: AssetPatch[] = [
     checksum:
       "sha256:620184100a7e1cbb9c40df8dbf9b43972d0a0e72be792aee7a78192508cd7b00",
     size: 3714846,
+    fileCount: 8,
+    uncompressedSize: 3745975,
     description: "vfx updates",
   },
   {
@@ -217,6 +238,8 @@ const PATCHES: AssetPatch[] = [
     checksum:
       "sha256:98f9f56cbb6147d5516535c5589126ed0cc047939ea4a83c9adc022b1b89e624",
     size: 2999117,
+    fileCount: 9,
+    uncompressedSize: 3008578,
     description: "vfx updates",
   },
   {
@@ -255,9 +278,37 @@ const PATCHES: AssetPatch[] = [
     "type": "graphics",
     "r2Key": "patches/season3-711ab82ac871.zip",
     "checksum": "sha256:711ab82ac87175e0ec33fdf95ac1cfd4202f660bddade8213e02df214b010f6c",
-    "size": 1169689,
+    size: 1169689,
+    fileCount: 8,
+    uncompressedSize: 1172000,
     "description": "season3"
-  }
+  },
+  {
+    "id": "saga-namazu_s1-0ba0e1553799b39b",
+    "version": 1,
+    "type": "mixed",
+    "r2Key": "patches/namazu_s1-1.0.32-0ba0e1553799b39b.zip",
+    "checksum": "sha256:95eabcba8ecfb447bc9bd7a12d11197bdb698acdb934b7ca5bc74157c44d6b75",
+    "size": 1623428,
+    "uncompressedSize": 1633886,
+    "fileCount": 21,
+    "inventoryKey": "patches/inventory/1d21a8250add7a117717ba79898e2490c309d84f5ca0794022b3388e17774b7d.json",
+    "minAppVersion": "1.0.32",
+    "description": "Namazu"
+  },
+  {
+    "id": "saga-te_parata_s1-d8b55380c722afa8",
+    "version": 1,
+    "type": "graphics",
+    "r2Key": "patches/te_parata_s1-1.0.32-d8b55380c722afa8.zip",
+    "checksum": "sha256:5105d3e4d148a6f770b2e937f330fd2ed4fbbd35d9932a0a7a18fd5d9eab0fff",
+    "size": 2271357,
+    "uncompressedSize": 2273612,
+    "fileCount": 25,
+    "inventoryKey": "patches/inventory/54726ea1786796afc7f2c3ea1e37b39e3bbbbb712c5d214ffd0fc9309c185be7.json",
+    "minAppVersion": "1.0.32",
+    "description": "Te Parata"
+  },
 ];
 
 function assetUrl(r2Key: string): string {
@@ -293,6 +344,11 @@ router.get("/manifest", (req: Request, res: Response) => {
     version: p.version,
     type: p.type,
     ...(p.r2Key ? { url: assetUrl(p.r2Key) } : {}),
+    required: p.required ?? true,
+    dependencies: p.dependencies ?? [],
+    fileCount: p.fileCount,
+    uncompressedSize: p.uncompressedSize,
+    ...(p.inventoryKey ? { inventoryUrl: assetUrl(p.inventoryKey) } : {}),
     checksum: p.checksum,
     size: p.size,
     ...(p.delete && p.delete.length > 0 ? { delete: p.delete } : {}),

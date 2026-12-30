@@ -78,6 +78,32 @@ function biasReluInPlace(l: Dense, y: Float32Array, yOff: number, relu: boolean)
   }
 }
 
+// Four independent dot products share each input load. Keep each sum
+// in its original order and round only when storing the completed row.
+function projectHidden(layer: Dense, x: Float32Array, y: Float32Array) {
+  const {w, out, in: n} = layer;
+  let row = 0;
+  for (; row + 3 < out; row += 4) {
+    let a = 0, b = 0, c = 0, d = 0;
+    for (let i = 0, k = row * n; i < n; i++, k++) {
+      const v = x[i];
+      a += v * w[k];
+      b += v * w[k + n];
+      c += v * w[k + 2 * n];
+      d += v * w[k + 3 * n];
+    }
+    y[row] = a;
+    y[row + 1] = b;
+    y[row + 2] = c;
+    y[row + 3] = d;
+  }
+  for (; row < out; row++) {
+    let sum = 0;
+    for (let i = 0; i < n; i++) sum += x[i] * w[row * n + i];
+    y[row] = sum;
+  }
+}
+
 export class ValueNet {
   private readonly T: number;
   private readonly TF: number;
@@ -101,7 +127,11 @@ export class ValueNet {
   private readonly h2: Float32Array;
   private readonly out1: Float32Array;
 
-  constructor(file: ValueNetFile) {
+  constructor(
+    file: ValueNetFile,
+    private readonly fast = false,
+    private readonly useMargin = false
+  ) {
     if (file.encoder_version !== ENCODER_VERSION) {
       throw new Error(
         `value net built for encoder v${file.encoder_version}, runtime is v${ENCODER_VERSION}`
@@ -122,7 +152,7 @@ export class ValueNet {
     this.mine = lin("mine");
     this.fc1 = lin("fc1");
     this.fc2 = lin("fc2");
-    this.value = lin("value");
+    this.value = lin(useMargin ? "margin" : "value");
 
     // Layer input order is [features | ability emb | character emb].
     const ab: number[][] = w["ab.weight"];
@@ -140,8 +170,8 @@ export class ValueNet {
     this.out1 = new Float32Array(1);
   }
 
-  static load(path: string): ValueNet {
-    return new ValueNet(JSON.parse(fs.readFileSync(path, "utf8")));
+  static load(path: string, fast = false, useMargin = false): ValueNet {
+    return new ValueNet(JSON.parse(fs.readFileSync(path, "utf8")), fast, useMargin);
   }
 
   /** Expected result in [-1, 1] for the player the state was encoded for. */
@@ -186,14 +216,23 @@ export class ValueNet {
     addBlock(this.mine, 0, this.mine.in, e.myDeckAbilities, 0, trunk, off);
     biasReluInPlace(this.mine, trunk, off, true);
 
-    this.h1.fill(0);
-    addBlock(this.fc1, 0, this.fc1.in, trunk, 0, this.h1, 0);
+    if (this.fast) projectHidden(this.fc1, trunk, this.h1);
+    else {
+      this.h1.fill(0);
+      addBlock(this.fc1, 0, this.fc1.in, trunk, 0, this.h1, 0);
+    }
     biasReluInPlace(this.fc1, this.h1, 0, true);
-    this.h2.fill(0);
-    addBlock(this.fc2, 0, this.fc2.in, this.h1, 0, this.h2, 0);
+    if (this.fast) projectHidden(this.fc2, this.h1, this.h2);
+    else {
+      this.h2.fill(0);
+      addBlock(this.fc2, 0, this.fc2.in, this.h1, 0, this.h2, 0);
+    }
     biasReluInPlace(this.fc2, this.h2, 0, true);
     this.out1.fill(0);
     addBlock(this.value, 0, this.value.in, this.h2, 0, this.out1, 0);
-    return Math.tanh(this.out1[0] + this.value.b[0]);
+    const output = this.out1[0] + this.value.b[0];
+    // The auxiliary prediction is final score differential / 16.
+    // Map a four-point advantage to tanh(1) on the search scale.
+    return Math.tanh(this.useMargin ? 4 * output : output);
   }
 }

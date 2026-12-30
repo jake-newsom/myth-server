@@ -1,4 +1,5 @@
 import { AI_CONFIG } from "../config/constants";
+import { isOffsetFaulted } from "./battleMechanic.faults";
 import { InGameCard } from "../types/card.types";
 import { BoardPosition, GameState } from "../types/game.types";
 import { AbilityAnalyzer } from "./ai.ability-analyzer";
@@ -146,6 +147,7 @@ export class UnifiedScoreV2 {
       const ny = position.y + dir.dy;
       const cell = gameState.board[ny]?.[nx];
       if (!cell?.card || cell.card.owner === aiPlayerId) continue;
+      if (isOffsetFaulted(gameState, position, dir.dx, dir.dy)) continue;
 
       const placedPower = card.current_power[dir.from];
       const adjacentPower = cell.card.current_power[dir.to];

@@ -395,3 +395,35 @@ test("baldr_immune copies effects rather than sharing them", () => {
     assert.equal(cached.temporary_effects[0].power.top, 2);
   });
 });
+
+test("loki_flip announces one roll per trickster he controls, ahead of any capture", () => {
+  simulationContext.enterSimulation();
+  try {
+    const make = (id: string, owner: string, tags: string[]) => {
+      const card = createTestCard({ id, owner, abilityId: id === "loki" ? "loki_flip" : undefined });
+      card.base_card_data.tags = tags;
+      return card;
+    };
+    const play = (withEnemy: boolean) => {
+      const board = createEmptyBoard();
+      const loki = make("loki", "p1", ["trickster"]);
+      placeCardOnBoard(board, { x: 1, y: 1 }, loki);
+      placeCardOnBoard(board, { x: 0, y: 0 }, make("ally", "p1", ["Trickster"]));
+      if (withEnemy) placeCardOnBoard(board, { x: 2, y: 2 }, make("foe", "p2", ["trickster"]));
+      const state = createTestGameState({ board, player1Id: "p1", player2Id: "p2" });
+      return norseAbilities.loki_flip({
+        state, triggerCard: loki, triggerMoment: TriggerMoment.OnPlace, position: { x: 1, y: 1 },
+      });
+    };
+    for (let i = 0; i < 20; i++) {
+      const events = play(true) as any[];
+      assert.equal(events[0].type, "GAMBIT_ROLLED");
+      assert.equal(events[0].rolls, 2);
+      assert.deepEqual(events[0].position, { x: 1, y: 1 });
+      assert.equal(events.filter((e) => e.type === "GAMBIT_ROLLED").length, 1);
+    }
+    assert.equal(play(false).length, 0);
+  } finally {
+    simulationContext.exitSimulation();
+  }
+});

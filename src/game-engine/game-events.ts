@@ -97,7 +97,10 @@ function mergePowerChangeInto(a: PowerChangeLike, b: PowerChangeLike): void {
  * Returns a NEW array (merging removes elements); callers must use the result.
  * Idempotent.
  */
-export function pacePowerEvents(events: BaseGameEvent[]): BaseGameEvent[] {
+export function pacePowerEvents(
+  events: BaseGameEvent[],
+  onMerge?: (removed: BaseGameEvent, kept: BaseGameEvent) => void
+): BaseGameEvent[] {
   if (!events?.length) return events;
 
   const out: BaseGameEvent[] = [];
@@ -122,6 +125,7 @@ export function pacePowerEvents(events: BaseGameEvent[]): BaseGameEvent[] {
       const key = `${ev.cardId ?? ""}::${ev.effectName ?? ""}`;
       const existingIdx = indexByKey.get(key);
       if (existingIdx !== undefined) {
+        onMerge?.(ev, merged[existingIdx]);
         mergePowerChangeInto(merged[existingIdx], ev);
       } else {
         indexByKey.set(key, merged.length);
@@ -170,10 +174,56 @@ export function pacePowerEvents(events: BaseGameEvent[]): BaseGameEvent[] {
  * Used by the multiplayer TurnManager so `server:start_turn` waits for the
  * actual (now paced) animation length instead of a flat default.
  */
+/**
+ * Client animations the handler itself awaits (not paced by delayAfterMs),
+ * so sumAnimationDelay must count them. Keep in step with the client:
+ * BOARD_QUADRANT_ROTATED = maelstromTotalMs() in
+ * myth/src/components/boardEffects/maelstrom/maelstromFxConfig.ts;
+ * BOARD_FAULTS_CHANGED = FAULT_RUPTURE_MS in
+ * myth/src/components/boardEffects/faults/faultFxConfig.ts;
+ * GAMBIT_ROLLED = TRUTH in
+ * myth/src/components/boardEffects/vfx/live/lokiGambit.ts.
+ */
+export const CLIENT_AWAITED_ANIMATION_MS: Partial<Record<string, number>> = {
+  BOARD_QUADRANT_ROTATED: 1400,
+  BOARD_FAULTS_CHANGED: 900,
+  GAMBIT_ROLLED: 1470,
+};
+
+/** Te Parata's swap plays out before the client goes on: SURFACED in myth/src/components/boardEffects/vfx/live/undertow.ts. */
+const UNDERTOW_SWAP_MS = 2130;
+
+/**
+ * Character scenes the client awaits, by the animation that starts one: `rest`
+ * in myth/src/components/boardEffects/vfx/live/characterScenes.ts. Consecutive
+ * events with the same label are one scene. Scenes with no label of their own
+ * (Hauwahine's mist, Jörmungandr's coils) are left to the buffer.
+ */
+const SCENE_MS: Partial<Record<string, number>> = {
+  "tide-ward": 920,
+  "tide-ward-back": 1750,
+  centipede: 1880,
+  "smoke-swirl": 1610,
+  "winter-step-beam": 1480,
+  "snow-swirl": 1300,
+  "light-cross-spin": 900,
+  "water-circles-few": 1600,
+  "susanoo-storm-breaker": 1026,
+  "lightning-cloud": 960,
+  "binding-justice": 1570,
+  "harbor-protection": 1460,
+  "lightning-2": 1440,
+  "hidden-maw": 1460,
+};
+
 export function sumAnimationDelay(events: BaseGameEvent[]): number {
   let total = 0;
+  let scene: string | undefined;
   for (const e of events ?? []) {
-    total += e.delayAfterMs ?? 0;
+    if (e.animation !== scene) total += SCENE_MS[e.animation ?? ""] ?? 0;
+    scene = e.animation;
+    total += (e.delayAfterMs ?? 0) + (CLIENT_AWAITED_ANIMATION_MS[e.type] ?? 0) +
+      (e.animation === "undertow" && "swapCardId" in e ? UNDERTOW_SWAP_MS : 0);
   }
   return total + ANIMATION_DELAY_BUFFER_MS;
 }

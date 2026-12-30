@@ -1,3 +1,4 @@
+import type { AbilityTarget } from "./game.types";
 /**
  * Type definitions for Socket.IO events and related data
  * These will be maintained in a separate file for future packaging as an NPM module
@@ -319,7 +320,7 @@ export interface GameActionPayload {
   position?: BoardPosition;
   // Player-chosen target for abilities that require selecting a board card
   // (e.g. urashima_time_shift, tawara_piercing_shot). Validated server-side.
-  targetPosition?: BoardPosition;
+  targetPosition?: AbilityTarget;
   replaced_card_instance_ids?: string[];
   // Chosen enemy hand card(s) for an interactive reveal-hand choice (actionType
   // "handChoice"). Validated against the active pending_choice server-side.

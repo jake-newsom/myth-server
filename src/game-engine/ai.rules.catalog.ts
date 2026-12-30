@@ -206,6 +206,17 @@ const rules: Record<string, AbilityRule> = {
     avoidWhen: [{ metric: "enemyWeakestPower", operator: "==", value: 0, score: -30 }],
     placementPriorities: [{ metric: "safePlacementScore", score: 0.2 }],
   }),
+  namazu_earthshaker: makeRule({
+    cardId: "namazu_earthshaker",
+    timing: "mid",
+    riskProfile: "denial",
+    // After combat, splits the board along one of Namazu's sides for 3 turns
+    // (blocks both players). Most valuable when enemies sit next to Namazu's
+    // tile, i.e. there are attacks for the line to shut out.
+    preferWhen: [{ metric: "adjacentEnemyCount", operator: ">=", value: 1, score: 14 }],
+    avoidWhen: [],
+    placementPriorities: [{ metric: "safePlacementScore", score: 0.2 }],
+  }),
   yamata_many_heads: makeRule({
     cardId: "yamata_many_heads",
     timing: "mid",

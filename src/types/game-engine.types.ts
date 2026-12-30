@@ -1,3 +1,4 @@
+import type { AbilityTarget } from "./game.types";
 import { BoardCell, BoardPosition, GameState, InGameCard } from "./game.types";
 import { PowerValues, TriggerMoment } from "./card.types";
 /**
@@ -32,6 +33,16 @@ export const EVENT_TYPES = {
   CARD_MOVED: "CARD_MOVED",
   /** A push/pull hit a blocked tile and did not move (presentation only). */
   CARD_MOVE_BLOCKED: "CARD_MOVE_BLOCKED",
+  /**
+   * Maelstrom round end: whole 2x2 quadrants turned counter-clockwise (cards +
+   * tiles). New type — older clients skip it and snap to the reconciled board.
+   */
+  BOARD_QUADRANT_ROTATED: "BOARD_QUADRANT_ROTATED",
+  /** Fault lines opened / closed / newly telegraphed. New type — older clients skip it. */
+  BOARD_FAULTS_CHANGED: "BOARD_FAULTS_CHANGED",
+  GAMBIT_ROLLED: "GAMBIT_ROLLED",
+  /** A capture that would have won was cancelled by a fault (presentation only). */
+  COMBAT_BLOCKED_BY_FAULT: "COMBAT_BLOCKED_BY_FAULT",
   CARD_REMOVED_FROM_BOARD: "CARD_REMOVED_FROM_BOARD",
   CARD_REMOVED_FROM_HAND: "CARD_REMOVED_FROM_HAND",
   FORCED_PASS: "FORCED_PASS",
@@ -98,8 +109,34 @@ export interface CardPlacedEvent extends CardEvent {
  * because a move has two of them, so read fromPosition/toPosition.
  */
 export interface CardMovedEvent extends CardEvent {
+  swapCardId?: string;
   fromPosition: BoardPosition;
   toPosition: BoardPosition;
+}
+
+export interface BoardQuadrantRotatedEvent extends BaseGameEvent {
+  type: typeof EVENT_TYPES.BOARD_QUADRANT_ROTATED;
+  /** Quadrant indices (0=TL 1=TR 2=BL 3=BR) that rotated, all at once. */
+  quadrants: number[];
+  /** Every cell that moved (with or without a card), for the animation. */
+  cells: { fromPosition: BoardPosition; toPosition: BoardPosition; cardId: string | null }[];
+}
+
+export interface BoardFaultsChangedEvent extends BaseGameEvent {
+  type: typeof EVENT_TYPES.BOARD_FAULTS_CHANGED;
+  opened: import("./battleMechanic.types").FaultEdge[];
+  closed: import("./battleMechanic.types").FaultEdgeRef[];
+  /** Edges that rupture at the next round end (fault_lines only). */
+  telegraphed: import("./battleMechanic.types").FaultEdgeRef[];
+  /** Full active list after the change, so a client can just replace its copy. */
+  faults: import("./battleMechanic.types").FaultEdge[];
+}
+
+export interface CombatBlockedByFaultEvent extends BaseGameEvent {
+  type: typeof EVENT_TYPES.COMBAT_BLOCKED_BY_FAULT;
+  attacker: BoardPosition;
+  defender: BoardPosition;
+  side: keyof PowerValues;
 }
 
 /**
@@ -115,6 +152,20 @@ export interface CardMoveBlockedEvent extends CardEvent {
 export interface TileEvent extends BaseGameEvent {
   position: BoardPosition;
   tile: Pick<BoardCell, "tile_enabled" | "tile_effect">;
+}
+
+/**
+ * Loki's Trickster's Gambit, ahead of the captures it makes (possibly none).
+ * Display only: lets the client throw one flame per roll, so misses are seen.
+ * Clients that don't know the type skip it.
+ */
+export interface GambitRolledEvent extends BaseGameEvent {
+  type: typeof EVENT_TYPES.GAMBIT_ROLLED;
+  /** Loki. */
+  cardId: string;
+  position: BoardPosition;
+  /** One per TRICKSTER he counted, himself included. */
+  rolls: number;
 }
 
 export interface CardPowerChangedEvent extends CardEvent {
@@ -213,7 +264,7 @@ export type TriggerContext = {
   position: BoardPosition;
   // Player-chosen target board position for targeted OnPlace abilities.
   // Undefined for AI/timeout plays — those abilities self-select a target.
-  targetPosition?: BoardPosition;
+  targetPosition?: AbilityTarget;
 };
 
 // Utility Functions

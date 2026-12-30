@@ -1,11 +1,13 @@
 import { GameState } from "../../types/game.types";
+import { chooseOpening } from "../ai.neural";
 import { AILogic } from "../ai.logic";
 import { GameLogic } from "../game.logic";
 import { chooseAIMulligan } from "../game.mulligan";
 import { randomInt } from "../simulation.rng";
 import * as fs from "fs";
 import { SimAgent, SimMove } from "./sim.types";
-import { StateEncoder } from "./sim.encoder";
+import { AdaptiveSearchAgent, SearchFeatures } from "./sim.adaptiveSearch";
+import { StateEncoder, reflectEncoded, EncodedState } from "./sim.encoder";
 import { ValueNet } from "./sim.valueNet";
 import { legalMoves, SearchAgent, ValueNetAgent } from "./sim.searchAgent";
 
@@ -41,13 +43,13 @@ export class LiveAIAgent implements SimAgent {
   private readonly ai = new AILogic();
 
   async chooseMulligan(state: GameState, playerId: string) {
-    return chooseAIMulligan(state, playerId);
+    return chooseOpening(state, playerId);
   }
 
   async chooseMove(state: GameState, playerId: string) {
     const move = await this.ai.makeAIMove(state, "hard", playerId);
     return move
-      ? { cardId: move.user_card_instance_id, position: move.position }
+      ? { cardId: move.user_card_instance_id, position: move.position, targetPosition: move.targetPosition }
       : null;
   }
 
@@ -178,7 +180,28 @@ function loadValueAgent(spec: string): SimAgent {
   );
 }
 
+class ReflectedNet extends ValueNet {
+  override evaluate(e: EncodedState) {
+    return (super.evaluate(e) + super.evaluate(reflectEncoded(e))) / 2;
+  }
+}
+
+// Pin both sides to the shipped model/vocab, independent of training files.
+function benchmarkAgent(adaptive: boolean, name = "v8.5", features: SearchFeatures = {}) {
+  const net = features.reflect
+    ? new ReflectedNet(JSON.parse(fs.readFileSync("content/ai/value-v8.json", "utf8")), features.fast, features.margin)
+    : ValueNet.load("content/ai/value-v8.json", features.fast, features.margin);
+  const encoder = new StateEncoder(
+    JSON.parse(fs.readFileSync("content/ai/vocab.json", "utf8"))
+  );
+  return adaptive
+    ? new AdaptiveSearchAgent(name, net, encoder, 1000, 1, features)
+    : new SearchAgent("v8", net, encoder, 4, 3, "rule", { timeBudgetMs: 1000 });
+}
+
 export const AGENTS: Record<string, () => SimAgent> = {
+  v8: () => benchmarkAgent(false),
+  "v8.5": () => benchmarkAgent(true),
   current: () => new CurrentAIAgent(),
   live: () => new LiveAIAgent(),
   random: () => new RandomAgent(),
@@ -187,6 +210,16 @@ export const AGENTS: Record<string, () => SimAgent> = {
 };
 
 export function createAgent(name: string): SimAgent {
+  if (name.startsWith("v8.6:")) {
+    const features: SearchFeatures = {};
+    for (const key of name.slice(5).split("+")) {
+      if (key === "net" || key === "hybrid") features.opening = key;
+      else if (key === "ratings") features.ratings = JSON.parse(fs.readFileSync("content/ai/draft-card-values.json", "utf8"));
+      else if (key === "setup" || key === "buffs" || key === "combos" || key === "reflect" || key === "margin" || key === "race" || key === "fast" || key === "cross" || key === "forecast" || key === "weighted" || key === "shotPair" || key === "finalShot" || key === "stableFinal" || key === "replies" || key === "disruption" || key === "targets" || key === "memory" || key === "tactics" || key === "efficient" || key === "abilities") features[key] = true;
+      else throw new Error("Unknown search feature: " + key);
+    }
+    return benchmarkAgent(true, name, features);
+  }
   if (name.startsWith("value") || name.startsWith("search")) {
     return loadValueAgent(name);
   }
