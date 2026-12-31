@@ -43,7 +43,7 @@ router.get('/admin/review', wrap(async (_req,res) => {
   const events = (await db.query(`SELECT event_id,type,app_user_id,product_id,transaction_id,issue,received_at FROM iap_events
     WHERE state IN ('received','review') ORDER BY received_at LIMIT 200`)).rows;
   const purchases = (await db.query("SELECT * FROM iap_purchases WHERE status='pending_banned_review' ORDER BY created_at LIMIT 200")).rows;
-  res.json({ events, purchases });
+  res.json({ events, purchases, refundReviews: await IapModel.refundReviews() });
 }));
 router.get('/admin/users/:id/purchases', wrap(async (req,res) => {
   if (!isUuid(req.params.id)) return res.sendStatus(400);

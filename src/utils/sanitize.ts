@@ -26,7 +26,7 @@ export function sanitizeGameStateForPlayer(
   // reference is safe for the client-facing snapshot.
   const sanitizedState: GameState = JSON.parse(
     JSON.stringify(gameState, (key, value) =>
-      key === "sourceCard" ? undefined : value
+      key === "sourceCard" || key === "ability_log" ? undefined : value
     )
   );
 

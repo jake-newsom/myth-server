@@ -1,3 +1,4 @@
+import db from "../config/db.config";
 import MailModel from "../models/mail.model";
 import RewardService from "./reward.service";
 import { mailRewardsToItems } from "../utils/rewards.helpers";
@@ -61,6 +62,27 @@ interface ClaimMultipleRewardsResult {
   };
   failed_claims: string[];
   error?: string;
+}
+
+// Serialize claims with IAP refunds. Record delivery even if the player later deletes the mail.
+async function claimAndGrant(userId: string, ids: string[]) {
+  const client = await db.getClient();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT user_id FROM users WHERE user_id=$1 FOR NO KEY UPDATE", [userId]);
+    const claimed = await MailModel.claimRewards(ids, userId, client);
+    const grantResult = await RewardService.grantRewards(userId, claimed.flatMap(mailRewardsToItems), { client });
+    if (!grantResult.success) throw new Error(grantResult.error || "Reward grant failed");
+    await client.query("UPDATE iap_blessing_mail_days SET claimed=true WHERE mail_id=ANY($1::uuid[])",
+      [claimed.map(mail => mail.id)]);
+    await client.query("COMMIT");
+    return { claimed, grantResult };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 const MailService = {
@@ -390,23 +412,12 @@ const MailService = {
       }
 
       // Claim the rewards in mail table
-      const claimedMail = await MailModel.claimRewards(mailId, userId);
+      const { claimed: [claimedMail], grantResult } = await claimAndGrant(userId, [mailId]);
 
       if (!claimedMail) {
         return {
           success: false,
           error: "Failed to claim rewards",
-        };
-      }
-
-      const items = mailRewardsToItems(claimedMail);
-      const grantResult = await RewardService.grantRewards(userId, items);
-
-      if (!grantResult.success) {
-        return {
-          success: false,
-          mail: claimedMail,
-          error: grantResult.error || "Failed to apply rewards to user",
         };
       }
 
@@ -477,8 +488,10 @@ const MailService = {
         };
       }
 
-      const claimedMail: Mail[] = [];
-      const failedClaims: string[] = [];
+      const ids = claimableMail.map(mail => mail.id);
+      const { claimed: claimedMail, grantResult } = await claimAndGrant(userId, ids);
+      const successful = new Set(claimedMail.map(mail => mail.id));
+      const failedClaims = ids.filter(id => !successful.has(id));
       const totalRewards = {
         gold: 0,
         gems: 0,
@@ -489,34 +502,15 @@ const MailService = {
         border_ids: [] as string[],
       };
 
-      // First pass: mark each mail as claimed and aggregate the reward
-      // payload. We defer all currency/card/border granting until after the
-      // loop so RewardService can apply them in a single batched transaction.
-      for (const mail of claimableMail) {
-        try {
-          const claimedSingle = await MailModel.claimRewards(mail.id, userId);
-          if (claimedSingle) {
-            claimedMail.push(claimedSingle);
-            totalRewards.gold += claimedSingle.reward_gold;
-            totalRewards.gems += claimedSingle.reward_gems;
-            totalRewards.packs += claimedSingle.reward_packs;
-            totalRewards.embers += claimedSingle.reward_embers;
-            totalRewards.fate_coins += claimedSingle.reward_fate_coins;
-            totalRewards.card_ids.push(...claimedSingle.reward_card_ids);
-            if (claimedSingle.reward_border_id) {
-              totalRewards.border_ids.push(claimedSingle.reward_border_id);
-            }
-          } else {
-            failedClaims.push(mail.id);
-          }
-        } catch (error) {
-          console.error(`Failed to claim mail ${mail.id}:`, error);
-          failedClaims.push(mail.id);
-        }
+      for (const mail of claimedMail) {
+        totalRewards.gold += mail.reward_gold;
+        totalRewards.gems += mail.reward_gems;
+        totalRewards.packs += mail.reward_packs;
+        totalRewards.embers += mail.reward_embers;
+        totalRewards.fate_coins += mail.reward_fate_coins;
+        totalRewards.card_ids.push(...mail.reward_card_ids);
+        if (mail.reward_border_id) totalRewards.border_ids.push(mail.reward_border_id);
       }
-
-      const items = claimedMail.flatMap(mailRewardsToItems);
-      const grantResult = await RewardService.grantRewards(userId, items);
 
       const allCardsAwarded = grantResult.granted
         .filter(

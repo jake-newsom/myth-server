@@ -8,6 +8,10 @@ export const IapModel = {
       [e.id,e.type,field(e.app_id),field(e.environment),field(e.store),field(e.transaction_id),field(e.app_user_id),field(e.product_id),
         Number.isSafeInteger(e.event_timestamp_ms) ? e.event_timestamp_ms : null, JSON.stringify(e)]);
   },
+  async refundReviews() {
+    return (await db.query(`SELECT user_id,iap_refund_strikes,iap_blocked_at FROM users
+      WHERE iap_refund_strikes >= 2 AND banned_at IS NULL ORDER BY iap_blocked_at`)).rows;
+  },
   async products(q: QueryExecutor = db): Promise<IapProduct[]> {
     return (await q.query('SELECT * FROM iap_products ORDER BY sort_order, product_id')).rows;
   },

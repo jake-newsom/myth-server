@@ -201,3 +201,43 @@ test("socket projection gates each connection and suppresses the opponent's choi
   );
   assert.deepEqual(battlePayload(state, { events }, modern, "p1"), upgraded);
 });
+
+test("a public scene identifies its board caster without identifying a hidden hand source", () => {
+  const { run, state } = scenario("bragi_inspire");
+  const tiles = run().filter(e => e.type === "TILE_STATE_CHANGED");
+  assert.ok(tiles.length > 0);
+  assert.ok(tiles.every(e => e.vfxSourceId === "caster"));
+
+  const hidden = createTestCard({ id: "hidden", owner: "p1", abilityId: "maui_sun_trick" });
+  hidden.base_card_data.special_ability!.triggerMoments = [TriggerMoment.HandOnRoundEnd];
+  state.player1.hand.push("hidden");
+  state.hydrated_card_data_cache!["hidden"] = hidden;
+  const end = triggerAbilities(TriggerMoment.OnRoundEnd, {
+    state, position: { x: 0, y: 0 }, triggerMoment: TriggerMoment.OnRoundEnd,
+  });
+  assert.ok(end.length > 0);
+  assert.ok(end.every(e => !e.vfxSourceId));
+});
+
+test("Bone Chill reserves one scene wait across all adjacent enemies", () => {
+  const { state, run } = scenario("gashadokuro_bone_chill");
+  placeCardOnBoard(state.board, { x: 1, y: 2 }, createTestCard({ id: "second", owner: "p2" }));
+  const events = prepareBattleResponse(run());
+  assert.deepEqual(events.map(e => e.vfxSourceId), ["caster", "caster"]);
+  assert.deepEqual(events.map(e => e.vfxSceneMs), [1330, undefined]);
+  assert.equal(sumAnimationDelay(events) - sumAnimationDelay(events.map(e => ({ ...e, vfxSceneMs: undefined }))), 1330);
+});
+
+for (const [id,label,wait] of [
+  ["heimdall_block","heimdall_gate",1320],
+  ["jorogumo_web_curse","web-curse",1790],
+] as const) {
+  test(id + " sends one timed cast for just the three empty tiles", () => {
+    const { run } = scenario(id);
+    const events = prepareBattleResponse(run());
+    assert.equal(events.length,3);
+    assert.ok(events.every(e => e.vfxSourceId === "caster" && "tile" in e &&
+      (e as {tile?: {tile_effect?: {animation_label?: string}}}).tile?.tile_effect?.animation_label === label));
+    assert.deepEqual(events.map(e => e.vfxSceneMs),[wait,undefined,undefined]);
+  });
+}

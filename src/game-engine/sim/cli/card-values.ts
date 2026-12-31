@@ -22,6 +22,7 @@
  *   TS_NODE_TRANSPILE_ONLY=true npx ts-node src/game-engine/sim/cli/card-values.ts \
  *     --fit .ai-sim/card-values --write .ai-sim/card-values.json
  */
+import { abilityPrecision } from "../abilityPrecision";
 import * as fs from "fs";
 import * as path from "path";
 import * as _ from "lodash";
@@ -273,6 +274,15 @@ function fit() {
   // the same number of picks), so centre them: 0 is an average card.
   const mean = names.reduce((s, _n, i) => s + w[i], 0) / names.length;
 
+  const precision = abilityPrecision(X, w, JIT, lambda);
+  if (writePath && perStat <= 1.96 * precision.statSE)
+    throw new Error("Stat conversion is too uncertain to publish. Generate more independent matches.");
+  const exposure = new Map<string, number[]>();
+  for (const row of rows) for (const pick of [...row.a, ...row.b]) {
+    const counts = exposure.get(pick.n) ?? [0, 0];
+    counts[pick.s]++;
+    exposure.set(pick.n, counts);
+  }
   const cards: Record<string, unknown> = {};
   for (const c of pool.cards) {
     const name = c.base_card_data.name;
@@ -281,6 +291,10 @@ function fit() {
     const bp = c.base_card_data.base_power;
     cards[name] = {
       rarity: baseRarityOf(c.base_card_data.rarity),
+      ability_key: c.base_card_data.special_ability?.id ?? null,
+      sides: [bp.top, bp.left, bp.right, bp.bottom],
+      enabled: exposure.get(name)?.[0] ?? 0,
+      silenced: exposure.get(name)?.[1] ?? 0,
       stat_total: bp.top + bp.right + bp.bottom + bp.left,
       // Whole card vs an average card, ability included.
       card_logit: Math.round((w[i] - mean) * 10000) / 10000,
@@ -288,7 +302,7 @@ function fit() {
       card_pts_se: Math.round((se(i) / perStat) * 100) / 100,
       // What the ability adds over the same card silenced.
       ability_pts: si === undefined ? null : pts(-w[si]),
-      ability_pts_se: si === undefined ? null : Math.round((se(si) / perStat) * 100) / 100,
+      ability_pts_se: si === undefined ? null : Math.round(precision.se(si) * 100) / 100,
     };
   }
 
@@ -331,13 +345,14 @@ function fit() {
 
   if (writePath) {
     const meta = {
-      version: 1,
+      version: 2,
+      independent_decks: precision.groups,
       fitted_at: new Date().toISOString(),
       games: N,
       pool_source: pool.source_db,
       agent: opt("agent-label", "") || undefined,
       stat_point_logit: Math.round(perStat * 100000) / 100000,
-      stat_point_logit_se: Math.round(se(JIT) * 100000) / 100000,
+      stat_point_logit_se: Math.round(precision.statSE * 100000) / 100000,
       vanilla_slope_logit: Math.round(vanillaSlope * 100000) / 100000,
       cards,
     };

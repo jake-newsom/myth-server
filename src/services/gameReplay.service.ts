@@ -32,6 +32,7 @@ export interface ReplayRecord {
   cards: Record<string, ReplayCard>;
   /** null when the game predates move logging. */
   moves: ReplayMove[] | null;
+  abilities?: GameState["ability_log"];
   /** board[y][x]: [instance id, owner side, current power] or null. */
   board: ([string, 1 | 2, Power4] | null)[][];
   surrendered_by?: 1 | 2;
@@ -86,6 +87,7 @@ export function buildReplayRecord(state: GameState): ReplayRecord | null {
     v: REPLAY_FORMAT_VERSION,
     cards,
     moves: state.move_log ?? null,
+    ...(state.ability_log ? { abilities: state.ability_log } : {}),
     board,
     ...(state.surrendered_by ? { surrendered_by: side(state.surrendered_by) } : {}),
     turns: state.turn_number ?? 0,

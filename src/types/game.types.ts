@@ -230,6 +230,8 @@ export interface GameState {
    * self-play). Clients can ignore it.
    */
   move_log?: ReplayMove[];
+  /** Server only. Missing for games started before ability tracking. */
+  ability_log?: import("../game-engine/abilityMetrics").AbilityLog;
 }
 
 /** One placement: turn, player side (1|2), card instance, tile, chosen target. */

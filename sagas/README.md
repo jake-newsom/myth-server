@@ -28,6 +28,10 @@ Set them in the Composer's Sounds tab. Files live in **myth/public/assets/audio/
 
 ## Private import and personal playtest
 
+In Composer → Release, choose **Staging** or **Production** under **Import private preview**. This explicit target uses DATABASE_URL_STAGING or DATABASE_URL_PROD in the admin environment, independently of the sidebar. For a private CA, save the authenticated public root certificate as ~/.postgresql/myth-prod.crt or ~/.postgresql/myth-staging.crt. Both the CLI and Composer use these files for verified TLS. Keep private keys out of the project.
+
+**Check database** reads the saved season revision. **Dry run** executes the preview seed, including the catalog, and rolls back. Verify the summary and type the displayed database identity within ten minutes. **Import private preview** applies the selected saga only. It leaves rotation and player flags alone. The CLI below is an alternative.
+
 First verify the deployed SHA and active endpoint. Inspect the current window, slot, pointer and active runs. Production had only an expired Ragnarök in the December 29 read-only review. Decide explicitly whether to reopen it. Do not move the pointer to test content. Back up the target and rehearse on staging.
 
 Use the catalog phase before the gameplay deployment only if the deployed server has proven admin-only unreleased reads. Otherwise ship the protective API first. Run the normal migration workflow for 0047 through 0049 before the new API serves traffic. Deploy to every instance with SAGA_ROTATION_ENABLED=false and SAGA_FORCE_SEASON_ID unset. The ordinary AI selector must understand saga_only before private decks exist. Apply the additive migrations before the catalog phase, which reads saga_seasons.published.

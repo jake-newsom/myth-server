@@ -1,3 +1,4 @@
+import { recordAbility } from "./abilityMetrics";
 import { invokeAbility, recordClash } from "./battle-vfx";
 import { refreshMechanicTilePower } from "./battleMechanic.power";
 import {
@@ -538,6 +539,7 @@ export function flipCard(
         state,
         combatType,
       });
+      recordAbility(state, target, "SelfDefense", selfResult.events ?? [], selfResult.preventDefeat);
       if (selfResult.events) {
         preFlipEvents.push(...selfResult.events);
       }
@@ -577,6 +579,7 @@ export function flipCard(
         combatType,
       });
 
+      recordAbility(state, ally, "AllyDefense", allyResult.preventDefeat ? allyResult.events ?? [] : [], allyResult.preventDefeat);
       if (allyResult.preventDefeat) {
         const allyEvents = allyResult.events ?? [];
         return buildDefendedEvents(
@@ -699,6 +702,35 @@ export function flipCard(
   return events;
 }
 
+// These scenes need a public origin even when several copies of the same
+// ability fire together. Do not attach a caster to private hand triggers.
+// Shared animation labels cannot identify these waits. Count the first
+// public outcome once per cast, matching the client scene planner's rest.
+const sceneRest = new Map<string, number>([
+  ["heimdall_block", 1320],
+  ["jorogumo_web_curse", 1790],
+  ["yamabiko_echo_power", 1960],
+  ["gashadokuro_bone_chill", 1330],
+  ["ushi_oni_shore_fury", 1580],
+  ["nurarihyon_slipstream", 1940],
+]);
+const sceneAbilities = new Set([
+  ...sceneRest.keys(),
+  "odin_foresight", "maui_sun_trick", "ran_pull", "hachiman_warriors_aura",
+  "surtr_flames", "urashima_time_shift", "nightmarchers_dread_aura",
+  "tsukuyomi_moons_balance", "amaterasu_radiant_blessing", "bragi_inspire",
+  "ragnarok_worlds_end", "kane_pure_waters", "hiaka_cleansing_hula",
+  "milu_spirit_bind", "kamapuaa_wild_shift", "lono_fertile_ground",
+]);
+
+function sceneSource(card: InGameCard, state: GameState): string | undefined {
+  if (simulationContext.isInSimulation()) return;
+  const ability = getAbilityId(card.base_card_data.special_ability ?? undefined);
+  if (!ability || !sceneAbilities.has(ability)) return;
+  const id = card.user_card_instance_id;
+  return getPositionOfCardById(id, state.board) ? id : undefined;
+}
+
 /**
  * Stamp DB-sourced ability metadata onto the events an ability just produced:
  *   • soundEffect – fill from the ability's sound_effect when the event doesn't
@@ -712,11 +744,17 @@ export function flipCard(
  */
 function stampAbilityMetadata(
   events: BaseGameEvent[],
-  ability: { name?: string; sound_effect?: string | null }
+  ability: { id?: string; ability_id?: string; name?: string; sound_effect?: string | null },
+  boardSource?: string,
 ): void {
+  if (boardSource && events.length) {
+    const rest = sceneRest.get(getAbilityId(ability) ?? "");
+    if (rest) events[0].vfxSceneMs = rest;
+  }
   for (const event of events) {
     // The sound belongs to the captures: a gambit that takes nothing is silent.
     if (event.type === EVENT_TYPES.GAMBIT_ROLLED) continue;
+    if (boardSource) event.vfxSourceId ??= boardSource;
     if (ability.sound_effect && !event.soundEffect) {
       event.soundEffect = ability.sound_effect;
     }
@@ -750,8 +788,11 @@ export function triggerAbilities(
           triggerCard,
           triggerMoment: trigger,
         };
+        // Check before invoking: the ability may move or remove its own card.
+        const sourceId = sceneSource(triggerCard, state);
         const abilityEvents = invokeAbility(abilityFunction, contextWithTrigger, getAbilityId(ability));
-        stampAbilityMetadata(abilityEvents, ability);
+        recordAbility(state, triggerCard, trigger, abilityEvents);
+        stampAbilityMetadata(abilityEvents, ability, sourceId);
         events.push(...abilityEvents);
         updateAllBoardCards(state);
       }
@@ -886,6 +927,7 @@ export function triggerIndirectAbilities(
             contextWithTrigger.originalTriggerCard = triggerCard;
           }
           const handAbilityEvents = invokeAbility(abilityFunction, contextWithTrigger, getAbilityId(ability));
+          recordAbility(state, card, "Hand" + trigger, handAbilityEvents);
           stampAbilityMetadata(handAbilityEvents, ability);
           events.push(...handAbilityEvents);
         }
@@ -974,9 +1016,11 @@ export function triggerIndirectAbilities(
     }
 
     const handler = getAbilityHandler(ability);
+    const sourceId = sceneSource(card, state);
     const abilityEvents = handler && invokeAbility(handler, anyContext, getAbilityId(ability));
     if (abilityEvents) {
-      stampAbilityMetadata(abilityEvents, ability);
+      recordAbility(state, card, triggerMoment, abilityEvents);
+      stampAbilityMetadata(abilityEvents, ability, sourceId);
       events.push(...abilityEvents);
     }
   }

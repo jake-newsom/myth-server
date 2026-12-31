@@ -142,17 +142,18 @@ async function playStats(client: Client) {
   // doesn't exist yet on this database. Real players only, played cards only.
   const cardResults = await q(
     client,
-    `SELECT COALESCE(ch.name, r.character_id) AS card,
-            count(*)::int AS games,
-            count(*) FILTER (WHERE r.result = 'win')::int AS wins
+    `SELECT ch.name AS card,
+            count(DISTINCT (r.game_id,r.user_id))::int AS games,
+            count(DISTINCT (r.game_id,r.user_id)) FILTER (WHERE r.result = 'win')::int AS wins
        FROM game_card_results r
-       LEFT JOIN characters ch ON ch.character_id::text = r.character_id
+       LEFT JOIN card_variants cv ON cv.card_variant_id::text = r.variant_id
+       JOIN characters ch ON ch.character_id::text = COALESCE(r.character_id, cv.character_id::text)
       WHERE r.created_at >= NOW() - INTERVAL '30 days'
         AND r.was_played
-        AND r.user_id IN (SELECT user_id FROM users WHERE COALESCE(is_ai, false) = false)
+        AND r.user_id::text NOT LIKE '00000000-0000-0000-0000-%'
       GROUP BY 1
-     HAVING count(*) >= 10
-      ORDER BY (count(*) FILTER (WHERE r.result = 'win'))::float / count(*) DESC`
+     HAVING count(DISTINCT (r.game_id,r.user_id)) >= 10
+      ORDER BY (count(DISTINCT (r.game_id,r.user_id)) FILTER (WHERE r.result = 'win'))::float / count(DISTINCT (r.game_id,r.user_id)) DESC`
   );
   return { byMode, players: players?.[0]?.players ?? null, drafts, cardResults };
 }

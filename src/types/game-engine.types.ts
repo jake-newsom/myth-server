@@ -51,6 +51,10 @@ export const EVENT_TYPES = {
 export type GameEventType = (typeof EVENT_TYPES)[keyof typeof EVENT_TYPES];
 
 export interface BaseGameEvent {
+  /** Public board card that produced this event. Never identifies a hidden hand source. */
+  vfxSourceId?: string;
+  /** Scene wait on the first public outcome of a cast. */
+  vfxSceneMs?: number;
   type: string;
   eventId: string;
   timestamp: number;

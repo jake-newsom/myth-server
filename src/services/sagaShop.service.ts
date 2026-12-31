@@ -118,6 +118,65 @@ interface ShopPreviewCard {
   is_exclusive: boolean;
 }
 
+export async function sagaShopCards(variantIds: Set<string>) {
+    const variantPreviewById = new Map<string, ShopPreviewCard>();
+    if (variantIds.size > 0) {
+      const { rows } = await db.query(
+        `SELECT
+           cv.card_variant_id,
+           cv.rarity,
+           cv.image_url,
+           cv.attack_animation,
+           cv.is_exclusive,
+           ch.name,
+           ch.description,
+           ch.tags,
+           ch.base_power,
+           ch.set_id,
+           sa.ability_id AS special_ability_id,
+           sa.id AS ability_key,
+           sa.name AS ability_name,
+           sa.description AS ability_description,
+           sa.trigger_moments AS ability_trigger_moments,
+           sa.parameters AS ability_parameters
+         FROM card_variants cv
+         JOIN characters ch ON cv.character_id = ch.character_id
+         LEFT JOIN special_abilities sa ON ch.special_ability_id = sa.ability_id
+         WHERE cv.card_variant_id = ANY($1::uuid[])`,
+        [Array.from(variantIds)]
+      );
+
+      for (const row of rows as Array<Record<string, any>>) {
+        const ability: ShopPreviewAbility | null = row.ability_name
+          ? {
+              ability_id: row.special_ability_id,
+              id: row.ability_key ?? row.special_ability_id,
+              name: row.ability_name,
+              description: row.ability_description ?? "",
+              triggerMoments: row.ability_trigger_moments ?? [],
+              parameters: row.ability_parameters ?? {},
+            }
+          : null;
+
+        variantPreviewById.set(row.card_variant_id, {
+          base_card_id: row.card_variant_id,
+          name: row.name,
+          description: row.description ?? undefined,
+          tags: Array.isArray(row.tags) ? row.tags : [],
+          rarity: row.rarity,
+          image_url: row.image_url,
+          base_power: row.base_power,
+          set_id: row.set_id,
+          special_ability: ability,
+          attack_animation: row.attack_animation ?? null,
+          is_exclusive: row.is_exclusive ?? false,
+        });
+      }
+    }
+
+  return variantPreviewById;
+}
+
 const SagaShopService = {
   async getShopView(playerId: string, seasonId?: string): Promise<SagaShopView> {
     const season = await SagaSeasonModel.findActive();
@@ -180,60 +239,7 @@ const SagaShopService = {
       ownedVariantRows.rows.map((row) => row.card_variant_id)
     );
 
-    const variantPreviewById = new Map<string, ShopPreviewCard>();
-    if (variantIds.size > 0) {
-      const { rows } = await db.query(
-        `SELECT
-           cv.card_variant_id,
-           cv.rarity,
-           cv.image_url,
-           cv.attack_animation,
-           cv.is_exclusive,
-           ch.name,
-           ch.description,
-           ch.tags,
-           ch.base_power,
-           ch.set_id,
-           sa.ability_id AS special_ability_id,
-           sa.id AS ability_key,
-           sa.name AS ability_name,
-           sa.description AS ability_description,
-           sa.trigger_moments AS ability_trigger_moments,
-           sa.parameters AS ability_parameters
-         FROM card_variants cv
-         JOIN characters ch ON cv.character_id = ch.character_id
-         LEFT JOIN special_abilities sa ON ch.special_ability_id = sa.ability_id
-         WHERE cv.card_variant_id = ANY($1::uuid[])`,
-        [Array.from(variantIds)]
-      );
-
-      for (const row of rows as Array<Record<string, any>>) {
-        const ability: ShopPreviewAbility | null = row.ability_name
-          ? {
-              ability_id: row.special_ability_id,
-              id: row.ability_key ?? row.special_ability_id,
-              name: row.ability_name,
-              description: row.ability_description ?? "",
-              triggerMoments: row.ability_trigger_moments ?? [],
-              parameters: row.ability_parameters ?? {},
-            }
-          : null;
-
-        variantPreviewById.set(row.card_variant_id, {
-          base_card_id: row.card_variant_id,
-          name: row.name,
-          description: row.description ?? undefined,
-          tags: Array.isArray(row.tags) ? row.tags : [],
-          rarity: row.rarity,
-          image_url: row.image_url,
-          base_power: row.base_power,
-          set_id: row.set_id,
-          special_ability: ability,
-          attack_animation: row.attack_animation ?? null,
-          is_exclusive: row.is_exclusive ?? false,
-        });
-      }
-    }
+    const variantPreviewById = await sagaShopCards(variantIds);
 
     const itemViews: SagaShopItemView[] = items.map((item) => {
       const purchasedCount = progress.purchased_item_ids.filter(

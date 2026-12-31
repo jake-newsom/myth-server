@@ -125,10 +125,33 @@ async function run(id) {
       );
     }
   }
+  const caPath =
+    process.env.SAGA_DB_CA_FILE ||
+    path.join(
+      require("node:os").homedir(),
+      ".postgresql",
+      "myth-" + v.db + ".crt"
+    );
+  const trustedCa =
+    !local && (process.env.SAGA_DB_CA_FILE || fs.existsSync(caPath));
+  if (
+    trustedCa &&
+    [...target.searchParams.keys()].some((k) => k.startsWith("ssl"))
+  ) {
+    throw Error(
+      "Remove conflicting SSL query options before using the saga CA file."
+    );
+  }
   const client = new Client({
     connectionString: url,
     connectionTimeoutMillis: 7000,
-    ...(!local ? { ssl: true } : {}),
+    ...(!local
+      ? {
+          ssl: trustedCa
+            ? { ca: fs.readFileSync(caPath, "utf8"), rejectUnauthorized: true }
+            : true,
+        }
+      : {}),
   });
   try {
     await client.connect();

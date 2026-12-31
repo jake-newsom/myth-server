@@ -1,3 +1,4 @@
+import MailModel from '../models/mail.model';
 import db from '../config/db.config';
 import { IapModel } from '../models/iap.model';
 import { captureServerExceptionOnce } from "../utils/telemetry";
@@ -78,31 +79,68 @@ export const IapService = {
       let gems = 0, fragments = 0, packs = 0, embers = 0, kind = '';
       if (refunded && p.status !== 'refunded') {
         if (p.credited) {
-          gems = -Math.min(user.gems, p.granted_gems);
+          let dueGems = p.granted_gems, dueEmbers = p.granted_embers;
+          if (p.product_kind === 'blessing_30_day') {
+            const { rows: [blessing] } = await c.query(`UPDATE iap_blessings SET status='refunded'
+              WHERE purchase_id=$1 RETURNING *`, [p.id]);
+            // Claim history survives deletion of read mail. Earned gameplay XP stays.
+            const { rows: [days] } = await c.query(`SELECT count(*)::int AS claimed
+              FROM iap_blessing_mail_days WHERE blessing_id=$1 AND claimed`, [blessing.id]);
+            dueGems += days.claimed * blessing.daily_gems;
+            dueEmbers += days.claimed * blessing.daily_embers;
+            await c.query(`WITH revoked AS (
+              UPDATE iap_blessing_mail_days SET revoked=true
+              WHERE blessing_id=$1 AND NOT claimed AND mail_id IS NOT NULL RETURNING mail_id
+            ) DELETE FROM mail USING revoked WHERE mail.id=revoked.mail_id AND NOT mail.is_claimed`, [blessing.id]);
+          }
+          let revokedBack = false;
+          if (p.granted_back_id) {
+            const ids = [p.user_id, p.granted_back_id];
+            revokedBack = !!(await c.query('DELETE FROM user_owned_card_backs WHERE user_id=$1 AND back_id=$2', ids)).rowCount;
+            await c.query('UPDATE decks SET equipped_card_back_id=NULL,last_updated=now() WHERE user_id=$1 AND equipped_card_back_id=$2', ids);
+          }
+          gems = -Math.min(user.gems, dueGems);
           fragments = -Math.min(user.card_fragments, p.granted_card_fragments);
-          packs = -Math.min(user.pack_count, p.granted_packs || 0);
-          embers = -Math.min(user.embers || 0, p.granted_embers || 0);
-          const spent = -gems < p.granted_gems || -fragments < p.granted_card_fragments || -packs < (p.granted_packs || 0) || -embers < (p.granted_embers || 0);
+          packs = -Math.min(user.pack_count, p.granted_packs);
+          embers = -Math.min(user.embers, dueEmbers);
+          const spent = -gems < dueGems || -fragments < p.granted_card_fragments || -packs < p.granted_packs || -embers < dueEmbers;
           if (spent) {
             await c.query(`UPDATE users SET iap_refund_strikes=iap_refund_strikes+1,
-              iap_blocked_at=COALESCE(iap_blocked_at,now()),
-              iap_auto_banned_at=CASE WHEN iap_refund_strikes >= 1 AND banned_at IS NULL THEN now() ELSE iap_auto_banned_at END,
-              banned_at=CASE WHEN iap_refund_strikes >= 1 THEN COALESCE(banned_at,now()) ELSE banned_at END,
-              banned_reason=CASE WHEN iap_refund_strikes >= 1 AND banned_at IS NULL THEN 'IAP_REFUND_ABUSE' ELSE banned_reason END
-              WHERE user_id=$1`, [p.user_id]);
+              iap_blocked_at=COALESCE(iap_blocked_at,now()) WHERE user_id=$1`, [p.user_id]);
           }
-          await c.query('UPDATE iap_purchases SET deducted_gems=$2,deducted_fragments=$3,refund_strike=$4 WHERE id=$1', [p.id,-gems,-fragments,spent]);
-          if (p.product_kind === 'blessing_30_day') {
-            await c.query(`DELETE FROM mail m USING iap_blessing_mail_days d, iap_blessings b
-              WHERE d.mail_id=m.id AND d.blessing_id=b.id AND b.purchase_id=$1 AND m.is_claimed=false`, [p.id]);
-            await c.query("UPDATE iap_blessings SET status='refunded' WHERE purchase_id=$1 AND status='active'", [p.id]);
-          }
+          await c.query(`UPDATE iap_purchases SET deducted_gems=$2,deducted_fragments=$3,
+            refund_strike=$4,revoked_back=$5 WHERE id=$1`, [p.id,-gems,-fragments,spent,revokedBack]);
           kind = 'refund';
         }
         await c.query("UPDATE iap_purchases SET status='refunded',refunded_at=now() WHERE id=$1", [p.id]);
       } else if (!refunded && p.status === 'refunded' && p.credited) {
         // Restore only what was actually deducted, and undo only this purchase's strike.
+        if (p.product_kind === 'blessing_30_day') {
+          await c.query("UPDATE iap_blessings SET status='expired' WHERE user_id=$1 AND status='active' AND expires_at<=now()", [p.user_id]);
+          const conflict = await c.query(`SELECT 1 FROM iap_blessings old JOIN iap_blessings current_b ON old.user_id=current_b.user_id
+            WHERE old.purchase_id=$1 AND old.expires_at>$2 AND current_b.status='active'`, [p.id,p.refunded_at]);
+          if (conflict.rowCount) return await finish('review','overlapping_blessing_reversal');
+          const { rows: [blessing] } = await c.query(`UPDATE iap_blessings SET
+            status=CASE WHEN expires_at>$2 THEN 'active' ELSE 'expired' END,
+            expires_at=expires_at+(now()-$2::timestamptz)
+            WHERE purchase_id=$1 RETURNING *`, [p.id,p.refunded_at]);
+          const days = await c.query('SELECT reward_date::text FROM iap_blessing_mail_days WHERE blessing_id=$1 AND revoked', [blessing.id]);
+          for (const day of days.rows) {
+            const mail = await MailModel.create({ user_id:p.user_id, mail_type:'reward', subject:'Your daily blessing',
+              content:'Your blessing rewards have been restored.', has_rewards:true,
+              reward_gems:blessing.daily_gems, reward_embers:blessing.daily_embers }, c);
+            await c.query(`UPDATE iap_blessing_mail_days SET revoked=false,mail_id=$3
+              WHERE blessing_id=$1 AND reward_date=$2`, [blessing.id,day.reward_date,mail.id]);
+          }
+        }
+        const { rows: [last] } = await c.query(`SELECT packs,embers FROM iap_movements
+          WHERE purchase_id=$1 AND kind='refund' ORDER BY id DESC LIMIT 1`, [p.id]);
+        packs = -last.packs;
+        embers = -last.embers;
         gems = p.deducted_gems; fragments = p.deducted_fragments; kind = 'refund_reversed';
+        if (p.revoked_back && p.granted_back_id) {
+          await c.query('INSERT INTO user_owned_card_backs(user_id,back_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [p.user_id,p.granted_back_id]);
+        }
         if (p.refund_strike) {
           await c.query(`UPDATE users SET iap_refund_strikes=GREATEST(iap_refund_strikes-1,0),
             iap_blocked_at=CASE WHEN iap_refund_strikes <= 1 THEN NULL ELSE iap_blocked_at END,
@@ -110,12 +148,7 @@ export const IapService = {
             banned_reason=CASE WHEN iap_refund_strikes <= 2 AND banned_at=iap_auto_banned_at AND banned_reason='IAP_REFUND_ABUSE' THEN NULL ELSE banned_reason END,
             iap_auto_banned_at=CASE WHEN iap_refund_strikes <= 2 THEN NULL ELSE iap_auto_banned_at END WHERE user_id=$1`, [p.user_id]);
         }
-        if (p.product_kind === 'blessing_30_day') {
-          const product = (await c.query('SELECT * FROM iap_products WHERE product_id=$1', [p.product_id])).rows[0];
-          await c.query(`UPDATE iap_blessings SET status='active', starts_at=now(), expires_at=now()+make_interval(days => $2)
-            WHERE purchase_id=$1`, [p.id, product?.blessing_duration_days || 30]);
-        }
-        await c.query("UPDATE iap_purchases SET status='granted',refunded_at=NULL,deducted_gems=0,deducted_fragments=0,refund_strike=false WHERE id=$1", [p.id]);
+        await c.query("UPDATE iap_purchases SET status='granted',refunded_at=NULL,deducted_gems=0,deducted_fragments=0,revoked_back=false,refund_strike=false WHERE id=$1", [p.id]);
       } else if (!refunded && !p.credited) {
         if (user.banned_at) {
           await c.query("UPDATE iap_purchases SET status='pending_banned_review' WHERE id=$1", [p.id]);
@@ -125,11 +158,13 @@ export const IapService = {
           const owned = await c.query('SELECT 1 FROM iap_product_ownership WHERE user_id=$1 AND product_id=$2', [p.user_id,p.product_id]);
           if (owned.rowCount) return await finish('review', 'already_owned');
           await c.query('INSERT INTO iap_product_ownership(user_id,product_id,purchase_id) VALUES($1,$2,$3)', [p.user_id,p.product_id,p.id]);
-          await c.query(`INSERT INTO user_owned_card_backs(user_id,back_id)
+          const back = await c.query(`INSERT INTO user_owned_card_backs(user_id,back_id)
             SELECT $1, back_id FROM card_backs WHERE code_key=(SELECT grant_card_back_code FROM iap_products WHERE product_id=$2)
-            ON CONFLICT DO NOTHING`, [p.user_id,p.product_id]);
+            ON CONFLICT DO NOTHING RETURNING back_id`, [p.user_id,p.product_id]);
+          if (back.rowCount) await c.query('UPDATE iap_purchases SET granted_back_id=$2 WHERE id=$1',[p.id,back.rows[0].back_id]);
         }
         if (p.product_kind === 'blessing_30_day') {
+          await c.query("UPDATE iap_blessings SET status='expired' WHERE user_id=$1 AND status='active' AND expires_at<=now()", [p.user_id]);
           const active = await c.query("SELECT 1 FROM iap_blessings WHERE user_id=$1 AND status='active' AND expires_at > now()", [p.user_id]);
           if (active.rowCount) return await finish('review', 'already_active');
           const product = (await c.query('SELECT * FROM iap_products WHERE product_id=$1', [p.product_id])).rows[0];

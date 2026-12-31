@@ -220,7 +220,8 @@ export function sumAnimationDelay(events: BaseGameEvent[]): number {
   let total = 0;
   let scene: string | undefined;
   for (const e of events ?? []) {
-    if (e.animation !== scene) total += SCENE_MS[e.animation ?? ""] ?? 0;
+    if (e.vfxSceneMs) total += e.vfxSceneMs;
+    else if (e.animation !== scene) total += SCENE_MS[e.animation ?? ""] ?? 0;
     scene = e.animation;
     total += (e.delayAfterMs ?? 0) + (CLIENT_AWAITED_ANIMATION_MS[e.type] ?? 0) +
       (e.animation === "undertow" && "swapCardId" in e ? UNDERTOW_SWAP_MS : 0);

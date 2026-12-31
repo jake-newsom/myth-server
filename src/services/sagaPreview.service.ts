@@ -1,5 +1,11 @@
 // The only writable table in this service is saga_previews. Never create a
 // real game, user inventory, reward, or a saga_runs row for a tester.
+import {
+  pacePowerEvents,
+  type BaseGameEvent,
+} from "../game-engine/game-events";
+import { enrichMapWithEnemyPreviews } from "./sagaEnemyPreview.service";
+import { sagaShopCards } from "./sagaShop.service";
 import { randomUUID } from "crypto";
 import db from "../config/db.config";
 import { hydrateEnemyDeckForSaga } from "../game-engine/sagaBattle.hydration";
@@ -18,7 +24,7 @@ import { generateSagaNodeMap } from "./sagaMapGeneration.service";
 import { SAGA_CURRENCY_REWARDS } from "./sagaCurrency.service";
 import { getInstancePeriodStart } from "./sagaInstancePeriod.service";
 import { supportsSaga } from "../api/middlewares/sagaAccess";
-import type { GameState } from "../types/game.types";
+import type { GameState, AbilityTarget } from "../types/game.types";
 import type { SagaMapNode, SagaNodeMapData } from "../types/sagaMap.types";
 import type { SagaShopItemDefinition } from "../types/sagaShop.types";
 import type { SagaSeason } from "../types/saga.types";
@@ -52,7 +58,7 @@ type Action = {
   card?: string;
   x?: number;
   y?: number;
-  target?: { x: number; y: number };
+  target?: AbilityTarget;
 };
 async function deck(id: string, bonus = 0) {
   const { rows } = await db.query(
@@ -74,7 +80,23 @@ async function deck(id: string, bonus = 0) {
     cards: ids.map((i) => hydrated.get(i)!),
   };
 }
-async function play(s: Preview, a: Action, season: SagaSeason) {
+// Return animation data with this response only. Never persist event logs in the preview.
+type Playback = {
+  events: BaseGameEvent[];
+  initial?: GameState;
+  final?: GameState;
+};
+function snapshot<T>(value: T): T {
+  return JSON.parse(
+    JSON.stringify(value, (key, v) => (key === "sourceCard" ? undefined : v))
+  );
+}
+async function play(
+  s: Preview,
+  a: Action,
+  season: SagaSeason,
+  playback: Playback
+) {
   if (!s.battle) {
     const game = createSimGame(
       await deck(s.team),
@@ -109,15 +131,20 @@ async function play(s: Preview, a: Action, season: SagaSeason) {
       }
     }
     s.battle = state;
+    playback.initial = snapshot(state);
   }
   let g = s.battle;
+  const record = (result: { state: GameState; events: BaseGameEvent[] }) => {
+    playback.events.push(...result.events);
+    return result.state;
+  };
   let manual = a.action === "play";
   for (let i = 0; g.status === GameStatus.ACTIVE; i++) {
     check(i < 40, "Too many automatic turns");
     const player = g.current_player_id;
     const moves = legalMoves(g, player);
     if (!moves.length) {
-      g = (await GameLogic.forcePass(g, player)).state;
+      g = record(await GameLogic.forcePass(g, player));
       continue;
     }
     if (player === SIM_P1 && !manual) break;
@@ -140,29 +167,30 @@ async function play(s: Preview, a: Action, season: SagaSeason) {
         : opener ?? moves[Math.floor(Math.random() * moves.length)];
     check(move, "Choose a playable tile");
     const target = player === SIM_P1 ? a.target : undefined;
-    if (target)
+    for (const point of [target, target?.swapWith]) {
+      if (point === undefined) continue;
       check(
-        [target.x, target.y].every(
-          (v) => Number.isInteger(v) && v >= 0 && v < 4
-        ),
+        point &&
+          [point.x, point.y].every(
+            (v) => Number.isInteger(v) && v >= 0 && v < 4
+          ),
         "Invalid target"
       );
-    g = (
+    }
+    g = record(
       await GameLogic.placeCard(g, player, move.cardId, move.position, target)
-    ).state;
+    );
     if (g.pending_choice) {
       const ids = GameLogic.pickStrongestPendingChoiceCards(g);
       check(ids.length, "Unable to auto-resolve this choice");
-      g = (await GameLogic.resolveHandChoice(g, ids)).state;
+      g = record(await GameLogic.resolveHandChoice(g, ids));
     }
     if (player === SIM_P1) manual = false;
   }
   // Match the live game serializer. Some effects point back to their own card.
-  s.battle = JSON.parse(
-    JSON.stringify(g, (key, value) =>
-      key === "sourceCard" ? undefined : value
-    )
-  );
+  s.battle = snapshot(g);
+  playback.events = snapshot(pacePowerEvents(playback.events));
+  if (g.status !== GameStatus.ACTIVE) playback.final = s.battle;
   return g.status === GameStatus.ACTIVE ? null : g.winner === SIM_P1;
 }
 
@@ -228,6 +256,7 @@ export async function preview(
       throw Object.assign(new Error("Preview not assigned"), {
         statusCode: 403,
       });
+    const playback: Playback = { events: [] };
     const period = getInstancePeriodStart();
     const seasons: SagaSeason[] = (
       await c.query(
@@ -305,7 +334,7 @@ export async function preview(
           state.node.type === "card_reward"
             ? true
             : await simulationContext.withSimulation(() =>
-                play(state!, a, season)
+                play(state!, a, season, playback)
               );
         if (won !== null) finish(state, won, season);
       } else if (a.action === "win" || a.action === "lose") {
@@ -329,9 +358,23 @@ export async function preview(
             )
           ).rows
         : [];
+    if (state && !state.battle)
+      state.map = await enrichMapWithEnemyPreviews(state.map);
+    if (season && state && (a.action !== "play" || !state.battle)) {
+      const items = season.shop_items as SagaShopItemDefinition[];
+      const ids = items
+        .map((item) => item.metadata?.card_variant_id)
+        .filter((id): id is string => typeof id === "string");
+      const cards = await sagaShopCards(new Set(ids));
+      for (const item of items) {
+        const card = cards.get(String(item.metadata?.card_variant_id));
+        if (card) item.metadata = { ...item.metadata, preview_card: card };
+      }
+    }
     await c.query("COMMIT");
     return {
       options,
+      ...(playback.events.length ? { playback } : {}),
       session: state ? session : null,
       state,
       teams,

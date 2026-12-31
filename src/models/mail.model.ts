@@ -290,16 +290,13 @@ const MailModel = {
   /**
    * Claim mail rewards
    */
-  async claimRewards(mailId: string, userId: string): Promise<Mail | null> {
-    const query = `
-      UPDATE mail 
-      SET is_claimed = true
-      WHERE id = $1 AND user_id = $2 AND has_rewards = true AND is_claimed = false
+  async claimRewards(mailIds: string[], userId: string, client: QueryExecutor): Promise<Mail[]> {
+    const { rows } = await client.query(`
+      UPDATE mail SET is_claimed = true
+      WHERE id = ANY($1::uuid[]) AND user_id = $2 AND has_rewards AND NOT is_claimed
         AND (expires_at IS NULL OR expires_at > NOW())
-      RETURNING *;
-    `;
-    const { rows } = await db.query(query, [mailId, userId]);
-    return rows[0] || null;
+      RETURNING *`, [mailIds, userId]);
+    return rows;
   },
 
   /**
