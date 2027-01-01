@@ -19,7 +19,7 @@ import {
   getStrongestAdjacentEnemy,
   getCardsByCondition,
   getEnemiesAdjacentTo,
-  setTileStatus,
+  tileStatusEvents,
   addTempDebuff,
   getAllAlliesOnBoard,
   addTempBuff,
@@ -169,7 +169,7 @@ export const norseAbilities: AbilityMap = {
           const cell = state.board[y][x];
           if (cell.card) continue;
           gameEvents.push(
-            setTileStatus(
+            ...tileStatusEvents(
               cell,
               { x, y },
               {
@@ -498,7 +498,7 @@ export const norseAbilities: AbilityMap = {
     for (const tile of surroundingTiles) {
       if (tile.tile.card) continue;
       gameEvents.push(
-        setTileStatus(
+        ...tileStatusEvents(
           tile.tile,
           tile.position,
           {
@@ -674,7 +674,7 @@ export const norseAbilities: AbilityMap = {
       if (tile.tile_effect?.terrain === TileTerrain.Ocean) continue;
 
       gameEvents.push(
-        setTileStatus(
+        ...tileStatusEvents(
           tile,
           tilePosition,
           {
@@ -1035,7 +1035,7 @@ export const norseAbilities: AbilityMap = {
       if (!tile) continue;
 
       gameEvents.push(
-        setTileStatus(
+        ...tileStatusEvents(
           tile,
           adjacentPosition,
           {

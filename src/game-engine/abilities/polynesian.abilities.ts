@@ -21,7 +21,7 @@ import {
   debuff,
   getCardsByCondition,
   getEnemiesAdjacentTo,
-  setTileStatus,
+  tileStatusEvents,
   addTempDebuff,
   getEmptyAdjacentTiles,
   cleanseDebuffs,
@@ -634,7 +634,7 @@ export const polynesianAbilities: AbilityMap = {
     if (randomTile) {
       const lavaActiveCount = countActiveLavaTiles(state.board) + 1;
       gameEvents.push(
-        setTileStatus(
+        ...tileStatusEvents(
           randomTile.tile,
           randomTile.position,
           {
@@ -818,7 +818,7 @@ export const polynesianAbilities: AbilityMap = {
         if (tile.tile_effect?.terrain !== TileTerrain.Lava) continue;
 
         gameEvents.push(
-          setTileStatus(
+          ...tileStatusEvents(
             tile,
             { x, y },
             {
@@ -934,7 +934,7 @@ export const polynesianAbilities: AbilityMap = {
     const randomTile = getRandomEmptyTile(state.board);
     if (randomTile) {
       gameEvents.push(
-        setTileStatus(
+        ...tileStatusEvents(
           randomTile.tile,
           randomTile.position,
           {
@@ -1032,7 +1032,7 @@ export const polynesianAbilities: AbilityMap = {
       const previousTile = getTileAtPosition(position, state.board);
       if (previousTile) {
         gameEvents.push(
-          setTileStatus(
+          ...tileStatusEvents(
             previousTile,
             position,
             {
@@ -1104,7 +1104,7 @@ export const polynesianAbilities: AbilityMap = {
         continue;
       }
       gameEvents.push(
-        setTileStatus(
+        ...tileStatusEvents(
           tile,
           tilePos,
           {

@@ -50,7 +50,7 @@ export interface TileEffect {
   sourceCardInstanceId?: string;
   /** A temporary block (Heimdall's ward) laid over existing terrain keeps that
    *  terrain here and restores it on expiry instead of wiping the tile. The
-   *  buried effect doesn't tick while it's covered. */
+   *  buried effect keeps ticking and is restored only if still active. */
   underlying_effect?: TileEffect;
 }
 

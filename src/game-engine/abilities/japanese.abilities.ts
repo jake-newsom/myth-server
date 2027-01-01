@@ -21,7 +21,7 @@ import {
   getEnemiesAdjacentTo,
   getAdjacentPositions,
   getTileAtPosition,
-  setTileStatus,
+  tileStatusEvents,
   addTempDebuff,
   getCardTotalPower,
   getCardTotalPowerAtPlay,
@@ -197,7 +197,7 @@ export const japaneseAbilities: AbilityMap = {
         continue;
       }
       gameEvents.push(
-        setTileStatus(
+        ...tileStatusEvents(
           tile,
           tilePos,
           {

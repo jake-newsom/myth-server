@@ -1,3 +1,4 @@
+import { TileStatus, TileTerrain } from "../../types/game.types";
 import { battlePayload } from "../../sockets/battle-payload";
 import test, { beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -241,3 +242,47 @@ for (const [id,label,wait] of [
     assert.deepEqual(events.map(e => e.vfxSceneMs),[wait,undefined,undefined]);
   });
 }
+
+test("Sacred Spring identifies the board caster and the hand recipient", () => {
+  const { state, source, position } = scenario("mooinanea_sacred_spring");
+  source.base_card_data.special_ability!.triggerMoments = [TriggerMoment.OnRoundEnd];
+  state.board[position.y][position.x].tile_effect = {
+    status: TileStatus.Normal, terrain: TileTerrain.Ocean, turns_left: 3,
+  };
+  const target = createTestCard({ id: "recipient", owner: "p1" });
+  state.player1.hand = ["recipient"];
+  state.hydrated_card_data_cache!["recipient"] = target;
+  const events = triggerAbilities(TriggerMoment.OnRoundEnd, {
+    state, position, triggerMoment: TriggerMoment.OnRoundEnd,
+  });
+  assert.ok(events.some(e => e.type === "CARD_POWER_CHANGED" && e.vfxSourceId === "caster"
+    && "cardId" in e && e.cardId === "recipient"));
+});
+
+test("Njord and Poliʻahu identify one cast across the whole row and all power changes", () => {
+  for (const [id, ms] of [["njord_sea", 2400], ["poliahu_icy_presence", 2390]] as const) {
+    const { state, run, enemy } = scenario(id);
+    enemy.base_card_data.tags = ["sea"];
+    for (const tile of state.board[1]) {
+      tile.tile_effect = { status: TileStatus.Cursed, terrain: TileTerrain.Lava, turns_left: 1 };
+    }
+    const events = prepareBattleResponse(run());
+    assert.equal(events.filter(e => e.type === "TILE_STATE_CHANGED").length, 5);
+    assert.ok(events.some(e => e.type === "CARD_POWER_CHANGED"));
+    assert.ok(events.every(e => e.vfxSourceId === "caster"));
+    assert.deepEqual(events.filter(e => e.vfxSceneMs).map(e => e.vfxSceneMs), [ms]);
+  }
+});
+
+test("Kamohoaliʻi's defense buff carries the board source and SEA hand target", () => {
+  const { state, source, position, enemy } = scenario("kamohoalii_oceans_shield");
+  source.base_card_data.special_ability!.triggerMoments = [TriggerMoment.OnDefend];
+  state.player1.hand = ["sea"];
+  state.hydrated_card_data_cache!["sea"] = createTestCard({ id: "sea", owner: "p1", tags: ["sea"] });
+  const events = triggerAbilities(TriggerMoment.OnDefend, {
+    state, position, triggerCard: source, flippedBy: enemy, triggerMoment: TriggerMoment.OnDefend,
+  });
+  assert.equal(events.length, 1);
+  assert.equal(events[0].vfxSourceId, "caster");
+  assert.ok("cardId" in events[0] && events[0].cardId === "sea");
+});

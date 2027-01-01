@@ -163,3 +163,37 @@ test(
     assert.equal(open.length, 0);
   }),
 );
+
+test("terrain ticks under wards and only surviving terrain returns", inSimulation(async () => {
+  const { state, board } = setupWard();
+  for (const [x, turns_left] of [1, 2].entries()) {
+    board[1][x * 2].tile_effect!.underlying_effect = {
+      status: TileStatus.Cursed, terrain: TileTerrain.Lava, turns_left, animation_label: "lava",
+    };
+  }
+  state.current_player_id = "p1";
+  const first = await GameLogic.endTurn(state, "p1");
+  assert.equal(first.state.board[1][0].tile_effect?.status, TileStatus.Blocked);
+  assert.equal(first.state.board[1][0].tile_effect?.underlying_effect, undefined);
+  assert.equal(first.state.board[1][2].tile_effect?.underlying_effect?.turns_left, 1);
+  const second = await GameLogic.endTurn(first.state, "p2");
+  assert.equal(second.state.board[1][2].tile_effect, undefined);
+  assert.equal(second.state.board[0][1].tile_effect?.turns_left, 998);
+}));
+
+for (const abilityId of ["bragi_inspire", "ragnarok_worlds_end"] as const) {
+  test(abilityId + " emits one uninterrupted cast across wards and holes", inSimulation(() => {
+    const { state, board } = setupWard();
+    board[0][0].tile_enabled = false;
+    const triggerCard = createTestCard({ id: "caster", owner: "p1", abilityId });
+    placeCardOnBoard(board, HEIMDALL_POS, triggerCard);
+    const events = norseAbilities[abilityId]({
+      state, triggerCard, triggerMoment: TriggerMoment.OnPlace, position: HEIMDALL_POS,
+    });
+    assert.ok(events.length >= 3);
+    for (const event of events) {
+      assert.equal((event as any).tile.tile_effect?.animation_label,
+        abilityId === "bragi_inspire" ? "poets-rhythm" : "lava");
+    }
+  }));
+}

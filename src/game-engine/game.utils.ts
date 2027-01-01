@@ -451,6 +451,11 @@ export function flipCard(
       timestamp: Date.now(),
       sourcePlayerId: defeatingPlayerId,
       cardId: target.user_card_instance_id,
+      // Special attacks have no edge clash. Only point the shark at a public attacker.
+      ...(!metadata?.clash &&
+        getAbilityId(target.base_card_data.special_ability ?? undefined) === "kamohoalii_oceans_shield" &&
+        getPositionOfCardById(source.user_card_instance_id, state.board)
+        ? { sourceCardId: source.user_card_instance_id } : {}),
       position: targetPosition,
       // A protector can supply its own shield VFX (e.g. "harbor-protection");
       // otherwise fall back to the generic defend animation.
@@ -707,6 +712,10 @@ export function flipCard(
 // Shared animation labels cannot identify these waits. Count the first
 // public outcome once per cast, matching the client scene planner's rest.
 const sceneRest = new Map<string, number>([
+  ["njord_sea", 2400],
+  ["poliahu_icy_presence", 2390],
+  ["okuriinu_hunters_mark", 1400],
+  ["kamohoalii_oceans_shield", 1850], // Includes bringing the hand card forward.
   ["heimdall_block", 1320],
   ["jorogumo_web_curse", 1790],
   ["yamabiko_echo_power", 1960],
@@ -716,7 +725,7 @@ const sceneRest = new Map<string, number>([
 ]);
 const sceneAbilities = new Set([
   ...sceneRest.keys(),
-  "odin_foresight", "maui_sun_trick", "ran_pull", "hachiman_warriors_aura",
+  "vidar_vengeance", "mooinanea_sacred_spring", "odin_foresight", "maui_sun_trick", "ran_pull", "hachiman_warriors_aura",
   "surtr_flames", "urashima_time_shift", "nightmarchers_dread_aura",
   "tsukuyomi_moons_balance", "amaterasu_radiant_blessing", "bragi_inspire",
   "ragnarok_worlds_end", "kane_pure_waters", "hiaka_cleansing_hula",
@@ -750,6 +759,9 @@ function stampAbilityMetadata(
   if (boardSource && events.length) {
     const rest = sceneRest.get(getAbilityId(ability) ?? "");
     if (rest) events[0].vfxSceneMs = rest;
+    // Vidar can attack later without gaining The Iron Shoe again.
+    if (getAbilityId(ability) === "vidar_vengeance" && events[0].animation === "triangle-shield")
+      events[0].vfxSceneMs = 2200;
   }
   for (const event of events) {
     // The sound belongs to the captures: a gambit that takes nothing is silent.

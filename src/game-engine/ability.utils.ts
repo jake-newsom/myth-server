@@ -1167,6 +1167,12 @@ export const expireTileEffect = (
   } as TileEvent;
 };
 
+/** A rejected write must not split a cast with an unrelated tile snapshot. */
+export function tileStatusEvents(...args: Parameters<typeof setTileStatus>): BaseGameEvent[] {
+  const event = setTileStatus(...args);
+  return event ? [event] : [];
+}
+
 export const setTileStatus = (
   tile: BoardCell,
   position: BoardPosition,
@@ -1174,19 +1180,10 @@ export const setTileStatus = (
   actingPlayerId?: string,
   sourceCard?: InGameCard,
   metadata?: Record<string, any>,
-): BaseGameEvent => {
+): BaseGameEvent | undefined => {
   const isBlockedTile =
     tile.tile_enabled === false || tile.tile_effect?.status === TileStatus.Blocked;
-  if (isBlockedTile) {
-    // Do not overwrite removed/blocked tiles with transient terrain effects.
-    return {
-      type: EVENT_TYPES.TILE_STATE_CHANGED,
-      eventId: uuidv4(),
-      timestamp: Date.now(),
-      position,
-      tile: { tile_effect: tile.tile_effect },
-    } as TileEvent;
-  }
+  if (isBlockedTile) return undefined;
 
   tile.tile_effect = effect;
 

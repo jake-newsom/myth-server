@@ -1141,6 +1141,12 @@ export class GameLogic {
     // Process temporary effects
     for (const [y, row] of newState.board.entries()) {
       for (const [x, cell] of row.entries()) {
+        // Covered effects expire silently, even on the turn the ward lifts.
+        const covered = cell.tile_effect?.underlying_effect;
+        if (covered && covered.turns_left > 0) {
+          covered.turns_left -= 1;
+          if (covered.turns_left === 0) delete cell.tile_effect!.underlying_effect;
+        }
         if (cell.tile_effect?.turns_left && cell.tile_effect.turns_left > 0) {
           cell.tile_effect.turns_left -= 1;
 
